@@ -505,7 +505,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
         ">
 
           <p className="text-gray-400 text-sm">
-            Total {metricLabel}
+             {response?.stats?.[0]?.label || `Total ${metricLabel}`}
           </p>
 
           <h2 className="
@@ -514,7 +514,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
             text-white
             mt-2
           ">
-            {totalValue.toLocaleString()}
+            {response?.stats?.[0]?.value?.toLocaleString?.() || totalValue.toLocaleString()}
           </h2>
 
         </div>
@@ -529,7 +529,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
         ">
 
           <p className="text-gray-400 text-sm">
-            Highest {metricLabel}
+            {response?.stats?.[1]?.label || `Highest ${metricLabel}`}
           </p>
 
           <h2 className="
@@ -538,7 +538,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
             text-white
             mt-2
           ">
-            {highestValue.toLocaleString()}
+            {response?.stats?.[1]?.value?.toLocaleString?.() || highestValue.toLocaleString()}
           </h2>
 
         </div>
@@ -553,7 +553,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
         ">
 
           <p className="text-gray-400 text-sm">
-            Top {categoryLabel}
+            {response?.stats?.[2]?.label || `Top ${categoryLabel}`}
           </p>
 
           <h2 className="
@@ -562,7 +562,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
             text-white
             mt-2
           ">
-            {String(topLabel)}
+            {String(response?.stats?.[2]?.value || topLabel)}
           </h2>
 
         </div>
@@ -577,7 +577,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
         ">
 
           <p className="text-gray-400 text-sm">
-            Average {metricLabel}
+            {response?.stats?.[3]?.label || `Average ${metricLabel}`}
           </p>
 
           <h2 className="
@@ -586,7 +586,7 @@ export default function Dashboard({ darkMode, setDarkMode }) {
             text-green-400
             mt-2
           ">
-            {averageValue.toFixed(0)}
+            {Number(response?.stats?.[3]?.value || averageValue).toFixed(0)}
           </h2>
 
         </div>

@@ -14,6 +14,7 @@ from utils.dataset_store import DatasetStore
 from agents.chart_agent import ChartAgent
 from agents.insight_agent import InsightAgent
 from agents.recommendation_agent import RecommendationAgent
+from agents.kpi_agent import KPIAgent
 
 from schemas import (
     QueryRequest,
@@ -51,6 +52,8 @@ class AnalyticsPipeline:
         self.insight_agent = InsightAgent()
         
         self.recommendation_agent = RecommendationAgent()
+        
+        self.kpi_agent = KPIAgent()
 
     async def run(self, request: QueryRequest) -> QueryResponse:
 
@@ -282,6 +285,8 @@ class AnalyticsPipeline:
             if df is not None
             else "Analysis completed successfully."
         )
+        
+        # ── Recommendstion Agent ───────────────────────
         recommendations = (
             self.recommendation_agent.generate(
               df,
@@ -290,6 +295,15 @@ class AnalyticsPipeline:
             if df is not None
             else []
         )
+        
+        # ── KPI Agent ───────────────────────
+        
+        kpis = (
+        self.kpi_agent.generate(df)
+        if df is not None
+        else []
+        )
+
                 
         
         # ── Final Response ─────────────────────────
@@ -314,7 +328,7 @@ class AnalyticsPipeline:
 
             chart_data=chart_data,
 
-            stats=[],
+            stats=kpis,
 
             table=table_data,
 

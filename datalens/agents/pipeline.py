@@ -13,6 +13,7 @@ from agents.schema_agent import SchemaAgent
 from utils.dataset_store import DatasetStore
 from agents.chart_agent import ChartAgent
 from agents.insight_agent import InsightAgent
+from agents.recommendation_agent import RecommendationAgent
 
 from schemas import (
     QueryRequest,
@@ -48,6 +49,8 @@ class AnalyticsPipeline:
         self.chart_agent = ChartAgent()
         
         self.insight_agent = InsightAgent()
+        
+        self.recommendation_agent = RecommendationAgent()
 
     async def run(self, request: QueryRequest) -> QueryResponse:
 
@@ -278,7 +281,16 @@ class AnalyticsPipeline:
             )
             if df is not None
             else "Analysis completed successfully."
-        )        
+        )
+        recommendations = (
+            self.recommendation_agent.generate(
+              df,
+              question
+            )
+            if df is not None
+            else []
+        )
+                
         
         # ── Final Response ─────────────────────────
 
@@ -286,7 +298,15 @@ class AnalyticsPipeline:
 
             question=request.question,
 
-            answer=answer_text,
+            answer=(
+                answer_text
+                 + "\n\nRecommendations:\n"
+                + "\n".join(
+                    f"• {r}"
+                    for r in recommendations
+                    
+                )
+            ),
 
             sql=str(sql) if sql else None,
 

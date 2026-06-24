@@ -597,7 +597,9 @@ export default function Dashboard({ darkMode, setDarkMode }) {
 }
 
                   <h2 className="text-2xl font-bold mb-4">AI Summary</h2>
-                  <p className="text-gray-300">{response.answer}</p>
+                  <div className="text-gray-300 whitespace-pre-line">
+  {response.answer}
+</div>
                 </div>
 
                 {/* CHART */}

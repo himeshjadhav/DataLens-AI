@@ -16,18 +16,54 @@ class InsightAgent:
 
         try:
 
-            insights = []
-
             first_col = df.columns[0]
             second_col = df.columns[1]
 
             top_row = df.iloc[0]
 
-            insights.append(
-                f"Top {first_col} is "
-                f"{top_row[first_col]} "
-                f"with {top_row[second_col]:,.2f}."
+            top_name = str(
+                top_row[first_col]
             )
+
+            top_value = float(
+                top_row[second_col]
+            )
+
+            insights = []
+
+            # Top performer
+
+            if "customer" in first_col.lower():
+
+                entity_name = "Customer"
+
+            elif "product" in first_col.lower():
+
+                entity_name = "Product"
+
+            elif "region" in first_col.lower():
+
+                entity_name = "Region"
+
+            elif "category" in first_col.lower():
+
+                entity_name = "Category"
+
+            else:
+
+                entity_name = (
+                    first_col
+                    .replace("_", " ")
+                    .title()
+                )
+
+            insights.append(
+                f"Top {entity_name}: "
+                f"{top_name} generated "
+                f"{top_value:,.2f}."
+            )
+
+            # Top 3 concentration
 
             if len(df) >= 3:
 
@@ -46,19 +82,25 @@ class InsightAgent:
                 ) if total else 0
 
                 insights.append(
-                    f"Top 3 entries contribute "
-                    f"{pct:.1f}% of total."
+                    f"The top 3 entries contribute "
+                    f"{pct:.1f}% of the total."
                 )
 
-            avg = df[second_col].mean()
+            # Average
 
-            insights.append(
-                f"Average {second_col} is "
-                f"{avg:,.2f}."
+            avg = float(
+                df[second_col].mean()
             )
 
-            final_text = "\n".join(
-                f"• {x}" for x in insights
+            insights.append(
+                f"Average "
+                f"{second_col.replace('_', ' ')} "
+                f"is {avg:,.2f}."
+            )
+
+            final_text = "\n\n".join(
+                f"• {x}"
+                for x in insights
             )
 
             logger.info(

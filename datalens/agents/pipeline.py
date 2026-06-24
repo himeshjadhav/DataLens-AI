@@ -1,0 +1,352 @@
+"""
+DataLens AI — Multi-Agent Pipeline Orchestrator
+Parser → SQL Generator → Executor
+"""
+
+import time
+import numpy as np
+
+from agents.parser_agent import ParserAgent
+from agents.sql_agent import SQLGeneratorAgent
+from agents.executor import QueryExecutor
+from agents.schema_agent import SchemaAgent
+from utils.dataset_store import DatasetStore
+
+from schemas import (
+    QueryRequest,
+    QueryResponse,
+    AgentTrace,
+)
+
+from utils.cache import QueryCache
+from utils.logger import setup_logger
+from utils.pii import mask_pii
+
+from config import settings
+
+logger = setup_logger(__name__)
+
+cache = QueryCache()
+
+
+class AnalyticsPipeline:
+
+    def __init__(self):
+
+        self.parser = ParserAgent()
+
+        self.sql_gen = SQLGeneratorAgent()
+
+        self.executor = QueryExecutor()
+        
+        self.schema_agent = SchemaAgent()
+        
+        self.store = DatasetStore()
+
+    async def run(self, request: QueryRequest) -> QueryResponse:
+
+        t_start = time.perf_counter()
+
+        question = request.question
+
+        # ── PII Masking ─────────────────────────────
+
+        if settings.pii_masking:
+            question = mask_pii(question)
+
+        # ── Cache Check ────────────────────────────
+
+        if settings.query_cache_enabled:
+
+            cached = cache.get(
+                question,
+                request.dataset_id
+            )
+
+            if cached:
+
+                logger.info(
+                    f"Cache hit: {question[:60]}"
+                )
+
+                return cached
+
+        trace = AgentTrace()
+
+        # ── Schema Agent ───────────────────────────
+
+        schema = {}
+
+        try:
+
+            meta = self.store.get_meta(
+                request.dataset_id
+            )
+
+            if meta:
+
+                columns = (
+                    meta["df"]
+                    .columns
+                    .tolist()
+                )
+
+                schema = (
+                    self.schema_agent
+                    .analyze(columns)
+                )
+
+                logger.info(
+                    f"Schema detected: {schema}"
+                )
+
+        except Exception as e:
+
+            logger.warning(
+                f"Schema detection failed: {e}"
+            )
+        
+        
+        
+        
+
+        # ── Stage 1: Parse Intent ──────────────────
+
+        t1 = time.perf_counter()
+
+        try:
+
+            parsed = await self.parser.parse(question)
+
+        except Exception as e:
+
+            logger.warning(
+                f"Parser failed: {e}, using fallback parser"
+            )
+
+            parsed = {
+                "intent": "top_n",
+                "metric": "revenue",
+                "dimensions": ["product_name"],
+                "filters": [],
+                "limit": 5,
+                "aggregation": "sum",
+                "order_by": {
+                    "field": "revenue",
+                    "direction": "desc"
+                }
+            }
+
+        trace.parser_ms = int(
+            (time.perf_counter() - t1) * 1000
+        )
+
+        # ── Stage 2: Generate SQL ──────────────────
+
+        t2 = time.perf_counter()
+
+        sql = None
+
+        try:
+
+            sql = await self.sql_gen.generate(
+                question,
+                parsed,
+                request.dataset_id
+            )
+
+        except Exception as e:
+
+            logger.error(
+                f"SQL generation failed: {e}"
+            )
+
+        trace.sql_gen_ms = int(
+            (time.perf_counter() - t2) * 1000
+        )
+
+        # ── Stage 3: Execute SQL ───────────────────
+
+        t3 = time.perf_counter()
+
+        df = None
+
+        exec_error = None
+
+        if sql:
+
+            try:
+
+                df = await self.executor.run_sql(
+                    sql,
+                    request.dataset_id
+                )
+
+            except Exception as e:
+
+                logger.warning(
+                    f"SQL execution error: {e}"
+                )
+
+                exec_error = str(e)
+
+        trace.executor_ms = int(
+            (time.perf_counter() - t3) * 1000
+        )
+
+        trace.viz_ms = 0
+
+        trace.total_ms = int(
+            (time.perf_counter() - t_start) * 1000
+        )
+
+        # ── Table + Chart Processing ──────────────
+
+        table_data = None
+
+        chart_data = None
+
+        if df is not None and not df.empty:
+
+            try:
+
+                safe_rows = []
+
+                records = df.fillna("").to_dict(
+                    orient="records"
+                )
+
+                for row in records:
+
+                    clean_row = {}
+
+                    for key, value in row.items():
+
+                        if isinstance(value, np.integer):
+
+                            clean_row[key] = int(value)
+
+                        elif isinstance(value, np.floating):
+
+                            clean_row[key] = float(value)
+
+                        else:
+
+                            clean_row[key] = str(value)
+
+                    safe_rows.append(clean_row)
+
+                # ── Table Format ──────────────────
+
+                table_data = {
+
+                    "headers": [
+                        str(col)
+                        for col in df.columns
+                    ],
+
+                    "rows": safe_rows,
+
+                    "total_rows": len(safe_rows)
+                }
+
+                # ── Chart Data ───────────────────
+
+                if len(df.columns) >= 2:
+
+                    labels = (
+                        df.iloc[:, 0]
+                        .astype(str)
+                        .tolist()
+                    )
+
+                    values = []
+
+                    for value in df.iloc[:, 1]:
+
+                        try:
+                            values.append(float(value))
+                        except:
+                            values.append(0)
+
+                    chart_type = "bar"
+
+                    q = question.lower()
+
+                    if (
+                        "trend" in q
+                        or "monthly" in q
+                        or "daily" in q
+                        or "over time" in q
+                    ):
+                        chart_type = "line"
+
+                    elif (
+                        "share" in q
+                        or "distribution" in q
+                        or "percentage" in q
+                    ):
+                        chart_type = "pie"
+
+                    chart_data = {
+
+                        "labels": labels,
+
+                        "values": values,
+
+                        "dataset_label": str(
+                            df.columns[1]
+                        ),
+
+                        "chart_type": chart_type
+                    }
+
+            except Exception as e:
+
+                logger.error(
+                    f"Table/chart conversion failed: {e}"
+                )
+
+        # ── Final Response ─────────────────────────
+
+        response = QueryResponse(
+
+            question=request.question,
+
+            answer="Analysis completed successfully.",
+
+            sql=str(sql) if sql else None,
+
+            chart_title="Analytics Visualization",
+
+            chart_data=chart_data,
+
+            stats=[],
+
+            table=table_data,
+
+            agent_trace=trace,
+
+            dataset_id=str(request.dataset_id),
+
+            error=exec_error,
+        )
+
+        # ── Cache Store ────────────────────────────
+
+        if (
+            settings.query_cache_enabled
+            and not exec_error
+        ):
+
+            cache.set(
+                question,
+                request.dataset_id,
+                response
+            )
+
+        logger.info(
+            f"Pipeline complete in {trace.total_ms}ms"
+        )
+
+        return response

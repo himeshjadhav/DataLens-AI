@@ -12,6 +12,7 @@ from agents.executor import QueryExecutor
 from agents.schema_agent import SchemaAgent
 from utils.dataset_store import DatasetStore
 from agents.chart_agent import ChartAgent
+from agents.insight_agent import InsightAgent
 
 from schemas import (
     QueryRequest,
@@ -45,6 +46,8 @@ class AnalyticsPipeline:
         self.store = DatasetStore()
         
         self.chart_agent = ChartAgent()
+        
+        self.insight_agent = InsightAgent()
 
     async def run(self, request: QueryRequest) -> QueryResponse:
 
@@ -265,14 +268,25 @@ class AnalyticsPipeline:
                 logger.error(
                     f"Table/chart conversion failed: {e}"
                 )
+        
+        # ── Insight Agent ───────────────────────
 
+        answer_text = (
+            self.insight_agent.generate(
+                df,
+                question
+            )
+            if df is not None
+            else "Analysis completed successfully."
+        )        
+        
         # ── Final Response ─────────────────────────
 
         response = QueryResponse(
 
             question=request.question,
 
-            answer="Analysis completed successfully.",
+            answer=answer_text,
 
             sql=str(sql) if sql else None,
 

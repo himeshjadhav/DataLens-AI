@@ -11,6 +11,7 @@ from agents.sql_agent import SQLGeneratorAgent
 from agents.executor import QueryExecutor
 from agents.schema_agent import SchemaAgent
 from utils.dataset_store import DatasetStore
+from agents.chart_agent import ChartAgent
 
 from schemas import (
     QueryRequest,
@@ -42,6 +43,8 @@ class AnalyticsPipeline:
         self.schema_agent = SchemaAgent()
         
         self.store = DatasetStore()
+        
+        self.chart_agent = ChartAgent()
 
     async def run(self, request: QueryRequest) -> QueryResponse:
 
@@ -250,56 +253,12 @@ class AnalyticsPipeline:
                     "total_rows": len(safe_rows)
                 }
 
-                # ── Chart Data ───────────────────
+                # ── Chart Agent ──────────────────
 
-                if len(df.columns) >= 2:
-
-                    labels = (
-                        df.iloc[:, 0]
-                        .astype(str)
-                        .tolist()
-                    )
-
-                    values = []
-
-                    for value in df.iloc[:, 1]:
-
-                        try:
-                            values.append(float(value))
-                        except:
-                            values.append(0)
-
-                    chart_type = "bar"
-
-                    q = question.lower()
-
-                    if (
-                        "trend" in q
-                        or "monthly" in q
-                        or "daily" in q
-                        or "over time" in q
-                    ):
-                        chart_type = "line"
-
-                    elif (
-                        "share" in q
-                        or "distribution" in q
-                        or "percentage" in q
-                    ):
-                        chart_type = "pie"
-
-                    chart_data = {
-
-                        "labels": labels,
-
-                        "values": values,
-
-                        "dataset_label": str(
-                            df.columns[1]
-                        ),
-
-                        "chart_type": chart_type
-                    }
+                chart_data = self.chart_agent.generate(
+                    df,
+                    question
+                )
 
             except Exception as e:
 

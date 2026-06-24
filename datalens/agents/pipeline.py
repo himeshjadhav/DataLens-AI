@@ -15,6 +15,7 @@ from agents.chart_agent import ChartAgent
 from agents.insight_agent import InsightAgent
 from agents.recommendation_agent import RecommendationAgent
 from agents.kpi_agent import KPIAgent
+from agents.coordinator_agent import CoordinatorAgent
 
 from schemas import (
     QueryRequest,
@@ -54,12 +55,17 @@ class AnalyticsPipeline:
         self.recommendation_agent = RecommendationAgent()
         
         self.kpi_agent = KPIAgent()
+        
+        self.coordinator_agent = CoordinatorAgent()
 
     async def run(self, request: QueryRequest) -> QueryResponse:
 
         t_start = time.perf_counter()
 
         question = request.question
+        workflow = self.coordinator_agent.decide(
+    question
+)
 
         # ── PII Masking ─────────────────────────────
 
@@ -264,17 +270,23 @@ class AnalyticsPipeline:
 
                 # ── Chart Agent ──────────────────
 
-                chart_data = self.chart_agent.generate(
-                    df,
-                    question
-                )
+                chart_data = None
+
+                if workflow["run_chart"]:
+
+                    chart_data = (
+                        self.chart_agent.generate(
+                            df,
+                            question
+                        )
+                    )
 
             except Exception as e:
 
                 logger.error(
                     f"Table/chart conversion failed: {e}"
                 )
-        
+
         # ── Insight Agent ───────────────────────
 
         answer_text = (
@@ -282,30 +294,38 @@ class AnalyticsPipeline:
                 df,
                 question
             )
-            if df is not None
+            if (
+                df is not None
+                and workflow["run_insights"]
+            )
             else "Analysis completed successfully."
         )
-        
-        # ── Recommendstion Agent ───────────────────────
+
+        # ── Recommendation Agent ───────────────────────
+
         recommendations = (
             self.recommendation_agent.generate(
-              df,
-              question
+                df,
+                question
             )
-            if df is not None
+            if (
+                df is not None
+                and workflow["run_recommendations"]
+            )
             else []
         )
-        
+
         # ── KPI Agent ───────────────────────
-        
+
         kpis = (
-        self.kpi_agent.generate(df)
-        if df is not None
-        else []
+            self.kpi_agent.generate(df)
+            if (
+                df is not None
+                and workflow["run_kpis"]
+            )
+            else []
         )
 
-                
-        
         # ── Final Response ─────────────────────────
 
         response = QueryResponse(

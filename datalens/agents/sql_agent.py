@@ -26,10 +26,11 @@ class SQLGeneratorAgent:
         self,
         question: str,
         parsed_intent: dict,
-        dataset_id: str
+        dataset_id: str,
+        schema
     ) -> str:
 
-        schema = store.get_schema_summary(
+        schema_summary = store.get_schema_summary(
             dataset_id
         )
 

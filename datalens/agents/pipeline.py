@@ -176,7 +176,8 @@ class AnalyticsPipeline:
             sql = await self.sql_gen.generate(
                 question,
                 parsed,
-                request.dataset_id
+                request.dataset_id,
+                schema
             )
 
         except Exception as e:

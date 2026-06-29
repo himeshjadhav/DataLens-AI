@@ -14,6 +14,8 @@ class CoordinatorAgent:
             "run_insights": True,
             "run_recommendations": True,
             "run_kpis": True,
+            "run_anomalies": True,
+            "run_root_cause": True,
         }
 
         # Simple routing rules

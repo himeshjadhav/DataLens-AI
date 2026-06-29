@@ -19,95 +19,277 @@ class InsightAgent:
             first_col = df.columns[0]
             second_col = df.columns[1]
 
+            total = float(df[second_col].sum())
+            average = float(df[second_col].mean())
+            maximum = float(df[second_col].max())
+            minimum = float(df[second_col].min())
+            std = float(df[second_col].std())
+
             top_row = df.iloc[0]
 
-            top_name = str(
-                top_row[first_col]
-            )
-
-            top_value = float(
-                top_row[second_col]
-            )
+            top_name = str(top_row[first_col])
+            top_value = float(top_row[second_col])
 
             insights = []
 
-            # Top performer
+            # -------------------------------------------------
+            # Friendly Entity Name
+            # -------------------------------------------------
 
-            if "customer" in first_col.lower():
+            col = first_col.lower()
 
-                entity_name = "Customer"
+            if "customer" in col:
+                entity = "Customer"
+                entity_plural = "customers"
 
-            elif "product" in first_col.lower():
+            elif "product" in col:
+                entity = "Product"
+                entity_plural = "products"
 
-                entity_name = "Product"
+            elif "category" in col:
+                entity = "Category"
+                entity_plural = "categories"
 
-            elif "region" in first_col.lower():
+            elif "region" in col:
+                entity = "Region"
+                entity_plural = "regions"
 
-                entity_name = "Region"
+            elif "state" in col:
+                entity = "State"
+                entity_plural = "states"
 
-            elif "category" in first_col.lower():
-
-                entity_name = "Category"
+            elif "city" in col:
+                entity = "City"
+                entity_plural = "cities"
 
             else:
-
-                entity_name = (
+                entity = (
                     first_col
                     .replace("_", " ")
                     .title()
                 )
+                entity_plural = entity.lower() + "s"
 
-            insights.append(
-                f"Top {entity_name}: "
-                f"{top_name} generated "
-                f"{top_value:,.2f}."
+            # -------------------------------------------------
+            # Friendly Metric Name
+            # -------------------------------------------------
+
+            metric = (
+                second_col
+                .replace("_", " ")
+                .lower()
             )
 
-            # Top 3 concentration
+            currency = False
 
-            if len(df) >= 3:
+            if "profit" in metric:
 
-                top3 = (
-                    df.iloc[:3][second_col]
-                    .sum()
+                metric_name = "profit"
+                currency = True
+
+            elif "sale" in metric:
+
+                metric_name = "sales"
+                currency = True
+
+            elif "amount" in metric:
+
+                metric_name = "sales"
+                currency = True
+
+            elif "revenue" in metric:
+
+                metric_name = "revenue"
+                currency = True
+
+            elif "quantity" in metric:
+
+                metric_name = "quantity"
+
+            else:
+
+                metric_name = metric
+
+            # -------------------------------------------------
+            # Number Formatting
+            # -------------------------------------------------
+
+            def fmt(value):
+
+                if currency:
+                    return f"₹{value:,.2f}"
+
+                return f"{value:,.2f}"
+
+            # -------------------------------------------------
+            # Top Performer
+            # -------------------------------------------------
+
+            contribution = (
+                top_value / total * 100
+            ) if total else 0
+
+            insights.append(
+
+                f"Top {entity}: {top_name} generated "
+                f"{fmt(top_value)} in {metric_name}, "
+                f"contributing {contribution:.1f}% "
+                "of the total."
+
+            )
+
+            # -------------------------------------------------
+            # Distribution
+            # -------------------------------------------------
+
+            rows = len(df)
+
+            if rows <= 3:
+
+                insights.append(
+
+                    f"The dataset contains {rows} "
+                    f"{entity_plural}, providing "
+                    "complete coverage of the "
+                    "analyzed data."
+
                 )
 
-                total = (
-                    df[second_col]
-                    .sum()
+            else:
+
+                top3 = float(
+                    df.iloc[:3][second_col].sum()
                 )
 
                 pct = (
                     top3 / total * 100
                 ) if total else 0
 
-                insights.append(
-                    f"The top 3 entries contribute "
-                    f"{pct:.1f}% of the total."
-                )
+                if pct >= 70:
 
+                    insights.append(
+
+                        f"The top 3 {entity_plural} "
+                        f"contribute {pct:.1f}% of total "
+                        f"{metric_name}, indicating a high "
+                        "dependency on a small number "
+                        "of entities."
+
+                    )
+
+                elif pct >= 40:
+
+                    insights.append(
+
+                        f"The top 3 {entity_plural} "
+                        f"contribute {pct:.1f}% of total "
+                        f"{metric_name}, showing moderate "
+                        "concentration."
+
+                    )
+
+                else:
+
+                    insights.append(
+
+                        f"{metric_name.title()} is well "
+                        "distributed across the analyzed "
+                        f"{entity_plural}."
+
+                    )
+
+            # -------------------------------------------------
             # Average
-
-            avg = float(
-                df[second_col].mean()
-            )
+            # -------------------------------------------------
 
             insights.append(
-                f"Average "
-                f"{second_col.replace('_', ' ')} "
-                f"is {avg:,.2f}."
+
+                f"Average {metric_name} is "
+                f"{fmt(average)}, providing "
+                "a useful performance benchmark."
+
             )
 
-            final_text = "\n\n".join(
-                f"• {x}"
-                for x in insights
-            )
+            # -------------------------------------------------
+            # Performance Variation
+            # -------------------------------------------------
+
+            cv = (
+                std / average
+            ) if average else 0
+
+            if cv < 0.20:
+
+                insights.append(
+
+                    "Performance is highly consistent "
+                    "across the analyzed entities."
+
+                )
+
+            elif cv < 0.50:
+
+                insights.append(
+
+                    "Performance shows moderate "
+                    "variation across entities."
+
+                )
+
+            else:
+
+                insights.append(
+
+                    "Performance varies significantly "
+                    "across entities, indicating "
+                    "uneven results."
+
+                )
+
+            # -------------------------------------------------
+            # Business Interpretation
+            # -------------------------------------------------
+
+            if contribution >= 50:
+
+                insights.append(
+
+                    f"Business performance is heavily "
+                    f"dependent on a small number of "
+                    f"{entity_plural}, representing "
+                    "a concentration risk."
+
+                )
+
+            elif contribution >= 30:
+
+                insights.append(
+
+                    f"The leading {entity.lower()} "
+                    "contributes significantly while "
+                    "the remaining entities continue "
+                    "to provide healthy diversification."
+
+                )
+
+            else:
+
+                insights.append(
+
+                    "Overall performance appears well "
+                    "balanced with no excessive "
+                    "dependence on a single entity."
+
+                )
 
             logger.info(
                 "Insight Agent generated insights"
             )
 
-            return final_text
+            return "\n\n".join(
+                f"• {i}"
+                for i in insights
+            )
 
         except Exception as e:
 
@@ -115,6 +297,4 @@ class InsightAgent:
                 f"Insight generation failed: {e}"
             )
 
-            return (
-                "Analysis completed successfully."
-            )
+            return "Analysis completed successfully."

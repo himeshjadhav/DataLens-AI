@@ -16,6 +16,8 @@ from agents.insight_agent import InsightAgent
 from agents.recommendation_agent import RecommendationAgent
 from agents.kpi_agent import KPIAgent
 from agents.coordinator_agent import CoordinatorAgent
+from agents.anomaly_agent import AnomalyAgent
+from agents.root_cause_agent import RootCauseAgent
 
 from schemas import (
     QueryRequest,
@@ -57,6 +59,10 @@ class AnalyticsPipeline:
         self.kpi_agent = KPIAgent()
         
         self.coordinator_agent = CoordinatorAgent()
+        
+        self.anomaly_agent = AnomalyAgent()
+        
+        self.root_cause_agent = RootCauseAgent()
 
     async def run(self, request: QueryRequest) -> QueryResponse:
 
@@ -325,6 +331,32 @@ class AnalyticsPipeline:
             )
             else []
         )
+        
+        
+        
+        # ── Anomaly Agent ───────────────────────
+
+        anomalies = (
+            self.anomaly_agent.detect(df)
+            if (
+                df is not None
+                and workflow["run_anomalies"]
+            )
+            else []
+        )
+        
+        
+        
+        # ── Root Cause Agent ───────────────────────
+        
+        root_causes = (
+            self.root_cause_agent.generate(df)
+            if (
+                df is not None
+                and workflow["run_root_cause"]
+            )
+            else []
+        )    
 
         # ── Final Response ─────────────────────────
 
@@ -334,11 +366,31 @@ class AnalyticsPipeline:
 
             answer=(
                 answer_text
-                 + "\n\nRecommendations:\n"
+                + (
+                    "\n\n⚠ Anomalies Detected:\n"
+                    + "\n".join(
+                        f"• {a['entity']} ({a['value']:,.2f}) "
+                        f"[Z={a['z_score']}]"
+                        for a in anomalies
+                    )
+                    if anomalies
+                    else ""
+                )
+                
+                + (
+                    "\n\n📌 Root Cause Analysis:\n"
+                    + "\n".join(
+                        f"• {c}"
+                        for c in root_causes
+                    )
+                    if root_causes
+                     else ""
+                )
+                    
+                + "\n\nRecommendations:\n"
                 + "\n".join(
                     f"• {r}"
                     for r in recommendations
-                    
                 )
             ),
 
@@ -358,7 +410,6 @@ class AnalyticsPipeline:
 
             error=exec_error,
         )
-
         # ── Cache Store ────────────────────────────
 
         if (

@@ -10,6 +10,7 @@ from config import settings
 from utils.logger import setup_logger
 from utils.dataset_store import DatasetStore
 from utils.llm_client import generate_response
+from agents.sql_validator import SQLValidator
 
 logger = setup_logger(__name__)
 
@@ -21,6 +22,53 @@ class SQLGeneratorAgent:
     def __init__(self):
 
         self.client = None
+        
+        self.validator = SQLValidator()
+
+    # ───────────────── SCHEMA-AWARE METRIC MAPPING ─────────────────
+    # Instead of a hardcoded dict (which only works for one dataset's
+    # column names), map generic metric words like "revenue" / "amount"
+    # onto whatever column the schema agent actually detected for this
+    # dataset. Falls back to the raw metric name if nothing matches.
+
+    def _resolve_metric(self, metric: str, schema: dict) -> str:
+
+        if not metric:
+            return metric
+
+        schema = schema or {}
+
+        generic_aliases = {
+            "revenue",
+            "sales",
+            "amount",
+            "total_amount",
+            "total_sales",
+            "total_revenue",
+        }
+
+        if metric.lower() in generic_aliases:
+
+            return schema.get(
+                "revenue_column",
+                metric
+            )
+
+        if metric.lower() in {"profit", "margin"}:
+
+            return schema.get(
+                "profit_column",
+                metric
+            )
+
+        if metric.lower() in {"quantity", "qty", "units"}:
+
+            return schema.get(
+                "quantity_column",
+                metric
+            )
+
+        return metric
 
     async def generate(
         self,
@@ -38,6 +86,17 @@ class SQLGeneratorAgent:
             dataset_id
         )
 
+        # Resolve the metric against the detected schema before doing
+        # anything else, so every downstream step (prompt, regex fixes,
+        # template fallback) uses a column name that actually exists.
+
+        parsed_intent = dict(parsed_intent)
+
+        parsed_intent["metric"] = self._resolve_metric(
+            parsed_intent.get("metric", ""),
+            schema
+        )
+
         prompt = f"""
 You are an expert DuckDB SQL generator.
 
@@ -45,7 +104,7 @@ Table name:
 {table_name}
 
 Schema:
-{schema}
+{schema_summary}
 
 Parsed intent:
 {json.dumps(parsed_intent)}
@@ -76,11 +135,39 @@ Rules:
                 .strip()
             )
 
-            # ── REMOVE TRAILING SEMICOLONS ─────────
+            # ── REMOVE TRAILING SEMICOLON ─────────
 
             sql = sql.rstrip(";")
 
             sql_upper = sql.upper()
+
+            # ── FIX ORDER BY AGGREGATED COLUMN ─────────
+            # Works regardless of whether the model orders by the
+            # raw metric name, a synonym, or something else entirely —
+            # if there's an aggregate alias, ORDER BY should use it.
+
+            alias_match = re.search(
+                r"AS\s+([A-Za-z_][A-Za-z0-9_]*)",
+                sql,
+                flags=re.IGNORECASE
+            )
+
+            order_match = re.search(
+                r"ORDER\s+BY\s+([A-Za-z_][A-Za-z0-9_]*)",
+                sql,
+                flags=re.IGNORECASE
+            )
+
+            if alias_match and order_match:
+
+                alias = alias_match.group(1)
+
+                sql = re.sub(
+                    r"ORDER\s+BY\s+[A-Za-z_][A-Za-z0-9_]*",
+                    f"ORDER BY {alias}",
+                    sql,
+                    flags=re.IGNORECASE
+                )
 
             # ── FIX INCOMPLETE ORDER BY ─────────
 
@@ -128,6 +215,8 @@ Rules:
                 if "LIMIT" not in sql_upper:
 
                     sql += "\nLIMIT 100"
+
+            sql = self.validator.validate(sql)
 
             logger.info(
                 f"SQL generated: {sql[:120]}"

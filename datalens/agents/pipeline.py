@@ -148,18 +148,37 @@ class AnalyticsPipeline:
                 f"Parser failed: {e}, using fallback parser"
             )
 
+            # ── SCHEMA-AWARE FALLBACK ─────────
+            # Use the actual detected column names instead of
+            # hardcoded guesses like "total_amount", which may
+            # not exist in the uploaded dataset.
+
+            fallback_metric = schema.get(
+                "revenue_column",
+                "revenue"
+            )
+
+            fallback_dimension = schema.get(
+                "product_column",
+                "product_name"
+            )
+
             parsed = {
                 "intent": "top_n",
-                "metric": "revenue",
-                "dimensions": ["product_name"],
+                "metric": fallback_metric,
+                "dimensions": [fallback_dimension],
                 "filters": [],
                 "limit": 5,
                 "aggregation": "sum",
                 "order_by": {
-                    "field": "revenue",
+                    "field": fallback_metric,
                     "direction": "desc"
                 }
             }
+
+            logger.info(
+                f"Fallback parsed intent: {parsed}"
+            )
 
         trace.parser_ms = int(
             (time.perf_counter() - t1) * 1000
@@ -308,21 +327,7 @@ class AnalyticsPipeline:
             else "Analysis completed successfully."
         )
 
-        # ── Recommendation Agent ───────────────────────
-
-        recommendations = (
-            self.recommendation_agent.generate(
-                df,
-                question
-            )
-            if (
-                df is not None
-                and workflow["run_recommendations"]
-            )
-            else []
-        )
-
-        # ── KPI Agent ───────────────────────
+        # ── KPI Agent ───────────────────────────
 
         kpis = (
             self.kpi_agent.generate(df)
@@ -332,9 +337,7 @@ class AnalyticsPipeline:
             )
             else []
         )
-        
-        
-        
+
         # ── Anomaly Agent ───────────────────────
 
         anomalies = (
@@ -345,11 +348,9 @@ class AnalyticsPipeline:
             )
             else []
         )
-        
-        
-        
-        # ── Root Cause Agent ───────────────────────
-        
+
+        # ── Root Cause Agent ────────────────────
+
         root_causes = (
             self.root_cause_agent.generate(df)
             if (
@@ -357,7 +358,24 @@ class AnalyticsPipeline:
                 and workflow["run_root_cause"]
             )
             else []
-        )    
+        )
+
+        # ── Recommendation Agent ────────────────
+
+        recommendations = (
+            self.recommendation_agent.generate(
+                df=df,
+                question=question,
+                insights=answer_text,
+                root_cause=root_causes,
+                anomalies=anomalies
+            )
+            if (
+                df is not None
+                and workflow["run_recommendations"]
+            )
+            else []
+        )
 
         # ── Final Response ─────────────────────────
 

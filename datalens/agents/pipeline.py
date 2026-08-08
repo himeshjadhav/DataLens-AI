@@ -100,6 +100,7 @@ class AnalyticsPipeline:
         # ── Schema Agent ───────────────────────────
 
         schema = {}
+        meta = None
 
         try:
 
@@ -117,7 +118,7 @@ class AnalyticsPipeline:
 
                 schema = (
                     self.schema_agent
-                    .analyze(columns)
+                    .analyze(columns,meta["df"])
                 )
 
                 logger.info(
@@ -133,6 +134,109 @@ class AnalyticsPipeline:
         
         
         
+                # ── Schema-only response ─────────────────────
+
+        if workflow.get("schema_only"):
+
+            trace.total_ms = int(
+                (time.perf_counter() - t_start) * 1000
+            )
+
+            schema_rows = []
+
+            if meta and meta.get("df") is not None:
+
+                dataset_df = meta["df"]
+
+                for col in dataset_df.columns:
+
+                    dtype = str(
+                        dataset_df[col].dtype
+                    )
+
+                    if col == schema.get(
+                        "patient_column"
+                    ):
+                        role = "Patient identifier"
+
+                    elif col == schema.get(
+                        "date_column"
+                    ):
+                        role = "Date / time"
+
+                    elif col in schema.get(
+                        "identifier_columns",
+                        []
+                    ):
+                        role = "Identifier"
+
+                    elif col in schema.get(
+                        "metric_columns",
+                        []
+                    ):
+                        role = "Numeric metric"
+
+                    elif col in schema.get(
+                        "category_columns",
+                        []
+                    ):
+                        role = "Category / dimension"
+
+                    else:
+                        role = "Other"
+
+                    schema_rows.append({
+                        "column": str(col),
+                        "data_type": dtype,
+                        "role": role
+                    })
+
+            answer_lines = [
+                f"Dataset domain: "
+                f"{schema.get('domain', 'general')}",
+                "",
+                "Detected columns:"
+            ]
+
+            for row in schema_rows:
+
+                answer_lines.append(
+                    f"• {row['column']} — "
+                    f"{row['role']} "
+                    f"({row['data_type']})"
+                )
+
+            schema_table = {
+                "headers": [
+                    "Column",
+                    "Data Type",
+                    "Role"
+                ],
+                "rows": schema_rows,
+                "total_rows": len(
+                    schema_rows
+                )
+            }
+
+            response = QueryResponse(
+                question=request.question,
+                answer="\n".join(
+                    answer_lines
+                ),
+                sql=None,
+                chart_title=None,
+                chart_data=None,
+                stats=[],
+                table=schema_table,
+                agent_trace=trace,
+                dataset_id=str(
+                    request.dataset_id
+                ),
+                error=None,
+            )
+
+            return response
+        
 
         # ── Stage 1: Parse Intent ──────────────────
 
@@ -140,7 +244,7 @@ class AnalyticsPipeline:
 
         try:
 
-            parsed = await self.parser.parse(question)
+            parsed = await self.parser.parse(question,schema)
 
         except Exception as e:
 
@@ -153,27 +257,42 @@ class AnalyticsPipeline:
             # hardcoded guesses like "total_amount", which may
             # not exist in the uploaded dataset.
 
-            fallback_metric = schema.get(
-                "revenue_column",
-                "revenue"
+            fallback_metric = (
+                schema.get("revenue_column")
+                or (
+                    schema.get(
+                        "metric_columns",
+                        [None]
+                    )[0]
+                )
             )
 
-            fallback_dimension = schema.get(
-                "product_column",
-                "product_name"
+            fallback_dimension = (
+                schema.get(
+                    "category_columns",
+                    [None]
+                )[0]
+                or schema.get("entity_column")
             )
 
             parsed = {
-                "intent": "top_n",
+                "intent": "aggregate",
+
                 "metric": fallback_metric,
-                "dimensions": [fallback_dimension],
+
+                "dimensions": (
+                    [fallback_dimension]
+                    if fallback_dimension
+                    else []
+                ),
+
                 "filters": [],
-                "limit": 5,
+
+                "limit": 10,
+
                 "aggregation": "sum",
-                "order_by": {
-                    "field": fallback_metric,
-                    "direction": "desc"
-                }
+
+                "order_by": None
             }
 
             logger.info(
@@ -240,9 +359,6 @@ class AnalyticsPipeline:
 
         trace.viz_ms = 0
 
-        trace.total_ms = int(
-            (time.perf_counter() - t_start) * 1000
-        )
 
         # ── Table + Chart Processing ──────────────
 
@@ -441,6 +557,12 @@ class AnalyticsPipeline:
                 request.dataset_id,
                 response
             )
+
+        # ── FINAL PIPELINE TIMING ────────────────
+
+        trace.total_ms = int(
+            (time.perf_counter() - t_start) * 1000
+        )
 
         logger.info(
             f"Pipeline complete in {trace.total_ms}ms"

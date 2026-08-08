@@ -1,78 +1,174 @@
+import pandas as pd
+
 from utils.logger import setup_logger
+
 
 logger = setup_logger(__name__)
 
 
 class RootCauseAgent:
 
-    def generate(self, df):
+    def generate(
+        self,
+        df
+    ):
 
         if df is None or df.empty:
             return []
 
         try:
 
-            first_col = df.columns[0]
-            second_col = df.columns[1]
+            numeric_columns = list(
+                df.select_dtypes(
+                    include="number"
+                ).columns
+            )
+
+            if not numeric_columns:
+                return []
+
+            metric_col = self._choose_metric(
+                df,
+                numeric_columns
+            )
+
+            values = pd.to_numeric(
+                df[metric_col],
+                errors="coerce"
+            ).dropna()
+
+            if values.empty:
+                return []
 
             total = float(
-                df[second_col].sum()
+                values.sum()
             )
 
             causes = []
 
-            top = df.iloc[0]
+            # -------------------------------------------------
+            # SINGLE VALUE
+            # -------------------------------------------------
 
-            contribution = (
-                float(top[second_col])
-                / total
-                * 100
-            ) if total else 0
-
-            if contribution > 30:
+            if len(df) == 1:
 
                 causes.append(
-                    f"{top[first_col]} contributes "
-                    f"{contribution:.1f}% of the total, "
-                    "indicating a strong dependency "
-                    "on a single entity."
+                    "The result contains a single "
+                    "aggregate value, so entity-level "
+                    "root-cause analysis is not applicable."
                 )
 
-            elif contribution > 20:
+                return causes
 
-                causes.append(
-                    f"{top[first_col]} is responsible "
-                    f"for {contribution:.1f}% of total "
-                    "performance."
+            # -------------------------------------------------
+            # ENTITY
+            # -------------------------------------------------
+
+            entity_col = self._find_entity_column(
+                df,
+                metric_col
+            )
+
+            if entity_col:
+
+                top_index = values.idxmax()
+
+                top_value = float(
+                    df.loc[
+                        top_index,
+                        metric_col
+                    ]
                 )
 
-            else:
-
-                causes.append(
-                    "Performance is well distributed "
-                    "across the top entities."
+                top_entity = str(
+                    df.loc[
+                        top_index,
+                        entity_col
+                    ]
                 )
 
-            # Variation
+                contribution = (
+                    top_value / total * 100
+                ) if total else 0
+
+                if contribution > 30:
+
+                    causes.append(
+                        f"{top_entity} contributes "
+                        f"{contribution:.1f}% of the "
+                        "analyzed total, indicating "
+                        "a strong concentration."
+                    )
+
+                elif contribution > 20:
+
+                    causes.append(
+                        f"{top_entity} contributes "
+                        f"{contribution:.1f}% of the "
+                        "analyzed total."
+                    )
+
+                else:
+
+                    causes.append(
+                        "The analyzed performance is "
+                        "relatively distributed across "
+                        "the available entities."
+                    )
+
+            # -------------------------------------------------
+            # VARIATION
+            # -------------------------------------------------
 
             maximum = float(
-                df[second_col].max()
+                values.max()
             )
 
             minimum = float(
-                df[second_col].min()
+                values.min()
             )
 
-            ratio = (
-                maximum / minimum
-            ) if minimum != 0 else 0
+            if minimum != 0:
 
-            if ratio > 5:
-
-                causes.append(
-                    "Large variation exists between "
-                    "highest and lowest values."
+                ratio = abs(
+                    maximum / minimum
                 )
+
+                if ratio > 5:
+
+                    causes.append(
+                        "There is substantial variation "
+                        "between the highest and lowest "
+                        "observed values."
+                    )
+
+            # -------------------------------------------------
+            # STANDARD DEVIATION
+            # -------------------------------------------------
+
+            if len(values) > 1:
+
+                mean = float(
+                    values.mean()
+                )
+
+                std = float(
+                    values.std()
+                )
+
+                if mean != 0:
+
+                    cv = abs(
+                        std / mean
+                    )
+
+                    if cv > 0.75:
+
+                        causes.append(
+                            "High variability suggests that "
+                            "performance is uneven across "
+                            "the analyzed groups."
+                        )
 
             logger.info(
                 "Root Cause Agent generated analysis"
@@ -87,3 +183,49 @@ class RootCauseAgent:
             )
 
             return []
+
+    @staticmethod
+    def _choose_metric(
+        df,
+        numeric_columns
+    ):
+
+        preferred = [
+            "total_profit",
+            "profit",
+            "sales",
+            "revenue",
+            "amount",
+            "billing_amount",
+            "admission_deposit",
+            "total_count",
+            "count",
+        ]
+
+        for preferred_name in preferred:
+
+            for col in numeric_columns:
+
+                if str(col).lower() == preferred_name:
+                    return col
+
+        return numeric_columns[-1]
+
+    @staticmethod
+    def _find_entity_column(
+        df,
+        metric_col
+    ):
+
+        for col in df.columns:
+
+            if col == metric_col:
+                continue
+
+            if not pd.api.types.is_numeric_dtype(
+                df[col]
+            ):
+
+                return col
+
+        return None

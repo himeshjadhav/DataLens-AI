@@ -1,13 +1,31 @@
 """
 Parser Agent — Stage 1
+
 Converts natural language into structured query intent.
+
+Supports:
+- Retail
+- Business
+- Healthcare
+- Finance
+- HR
+- Marketing
+- Logistics
+
+Important:
+- LLM-selected valid metrics are preserved.
+- Schema aliases such as patient_column are resolved.
+- LLM filters are preserved.
+- Natural-language filters are added safely.
+- JSON / ```json / json-prefixed responses are supported.
 """
 
 import json
+import re
 
-from config import settings
 from utils.logger import setup_logger
 from utils.llm_client import generate_response
+
 
 logger = setup_logger(__name__)
 
@@ -15,47 +33,77 @@ logger = setup_logger(__name__)
 class ParserAgent:
 
     def __init__(self):
-
         self.client = None
 
-    async def parse(self, question: str) -> dict:
+    # =========================================================
+    # MAIN PARSER
+    # =========================================================
 
-        prompt = f"""
-You are an AI query parser.
+    async def parse(
+        self,
+        question: str,
+        schema: dict | None = None
+    ) -> dict:
 
-Convert the user's analytics question into structured JSON.
+        schema = schema or {}
 
-Question:
-{question}
+        question = str(
+            question or ""
+        ).strip()
 
-Return JSON only.
+        q = question.lower()
 
-Example format:
-{{
-    "intent": "top_n",
-    "metric": "total_amount",
-    "dimensions": ["region"],
-    "filters": [],
-    "limit": 10,
-    "aggregation": "sum",
-    "order_by": {{
-        "field": "revenue",
-        "direction": "desc"
-    }}
-}}
-"""
+        # -----------------------------------------------------
+        # SCHEMA QUESTION
+        # -----------------------------------------------------
+
+        if self._is_schema_question(q):
+
+            result = {
+                "intent": "schema_question",
+                "metric": None,
+                "dimensions": [],
+                "filters": [],
+                "limit": None,
+                "aggregation": None,
+                "order_by": None
+            }
+
+            logger.info(
+                f"Schema question detected: {result}"
+            )
+
+            return result
+
+        # -----------------------------------------------------
+        # LLM PARSER
+        # -----------------------------------------------------
+
+        prompt = self._build_prompt(
+            question,
+            schema
+        )
 
         try:
 
-            response = generate_response(prompt)
-
-            response = (
-                response.replace("```json", "")
-                .replace("```", "")
-                .strip()
+            response = generate_response(
+                prompt
             )
 
-            parsed = json.loads(response)
+            logger.info(
+                "LLM parser raw response: "
+                f"{str(response)[:1000]}"
+            )
+
+            parsed = self._extract_json(
+                response
+            )
+
+            parsed = self._normalize(
+                parsed,
+                question,
+                schema
+            )
 
             logger.info(
                 f"Parsed intent: {parsed}"
@@ -66,183 +114,2129 @@ Example format:
         except Exception as e:
 
             logger.warning(
-                f"Parser failed: {e}, using fallback parser"
+                f"Parser failed: {e}"
             )
 
-            return self._fallback_parse(question)
+            logger.warning(
+                "Using schema-aware fallback parser"
+            )
 
-    # ─────────────────────────────────────────────
+            return self._fallback_parse(
+                question,
+                schema
+            )
 
-    def _fallback_parse(
+    # =========================================================
+    # PROMPT
+    # =========================================================
+
+    @staticmethod
+    def _build_prompt(
+        question: str,
+        schema: dict
+    ) -> str:
+
+        return f"""
+You are an expert analytics query parser.
+
+Convert the user's question into structured JSON.
+
+Dataset semantic schema:
+{json.dumps(schema, default=str, indent=2)}
+
+User question:
+{question}
+
+Allowed intents:
+- aggregate
+- count
+- top_n
+- bottom_n
+- trend
+- distribution
+- compare
+- schema_question
+
+Required JSON:
+
+{{
+    "intent": "aggregate",
+    "metric": "column_name",
+    "dimensions": [],
+    "filters": [],
+    "limit": 10,
+    "aggregation": "sum",
+    "order_by": null
+}}
+
+Rules:
+
+1. Use actual dataset columns or exact semantic schema aliases.
+
+2. Never invent column names.
+
+3. If the user asks "how many patients":
+   metric = patient_column
+   aggregation = count
+   intent = count
+
+4. If the user asks "how many rows":
+   metric = *
+   aggregation = count
+
+5. IDs should normally be counted, not summed.
+
+6. Numeric measures can use:
+   sum
+   avg
+   min
+   max
+   count
+
+7. Category columns should be dimensions.
+
+8. Date columns should be dimensions for trend queries.
+
+9. Top questions should use top_n.
+
+10. Bottom questions should use bottom_n.
+
+11. "average hospital stay" means stay.
+
+12. "average age" means age.
+
+13. "average admission deposit" means admission_deposit
+    or the schema's revenue_column.
+
+14. "patients by department":
+    metric = patient_column
+    aggregation = count
+    dimensions = ["department"]
+
+15. "patients by admission type":
+    metric = patient_column
+    aggregation = count
+    dimensions = ["type_of_admission"]
+
+16. "patients by severity":
+    metric = patient_column
+    aggregation = count
+    dimensions = ["severity_of_illness"]
+
+17. PRESERVE ALL FILTERS.
+
+18. For example:
+    "patients with severe illness"
+
+    must contain:
+
+    {{
+        "column": "severity_of_illness",
+        "operator": "=",
+        "value": "severe"
+    }}
+
+19. "emergency admissions" must preserve:
+    type_of_admission = emergency
+
+20. Do not remove filters during normalization.
+
+21. Return JSON only.
+
+22. Do not return markdown.
+
+23. Do not return explanations.
+"""
+
+    # =========================================================
+    # JSON EXTRACTION
+    # =========================================================
+
+    @staticmethod
+    def _extract_json(
+        response: str
+    ) -> dict:
+
+        if response is None:
+            raise ValueError(
+                "LLM returned None"
+            )
+
+        text = str(
+            response
+        ).strip()
+
+        if not text:
+            raise ValueError(
+                "LLM returned empty response"
+            )
+
+        # -----------------------------------------------------
+        # Remove markdown fences
+        # -----------------------------------------------------
+
+        text = re.sub(
+            r"```(?:json|JSON|Json)?",
+            "",
+            text
+        )
+
+        text = text.replace(
+            "```",
+            ""
+        ).strip()
+
+        # -----------------------------------------------------
+        # Handle:
+        #
+        # json
+        # {
+        # ...
+        # }
+        # -----------------------------------------------------
+
+        if text.lower().startswith("json"):
+
+            text = text[
+                4:
+            ].strip()
+
+        # -----------------------------------------------------
+        # Direct JSON
+        # -----------------------------------------------------
+
+        try:
+
+            parsed = json.loads(
+                text
+            )
+
+            if isinstance(
+                parsed,
+                dict
+            ):
+                return parsed
+
+        except json.JSONDecodeError:
+
+            pass
+
+        # -----------------------------------------------------
+        # Find JSON object inside text
+        # -----------------------------------------------------
+
+        start = text.find(
+            "{"
+        )
+
+        if start == -1:
+
+            raise ValueError(
+                "No JSON object found"
+            )
+
+        depth = 0
+        in_string = False
+        escaped = False
+        end = -1
+
+        for i in range(
+            start,
+            len(text)
+        ):
+
+            char = text[i]
+
+            if escaped:
+
+                escaped = False
+                continue
+
+            if (
+                char == "\\"
+                and in_string
+            ):
+
+                escaped = True
+                continue
+
+            if char == '"':
+
+                in_string = not in_string
+                continue
+
+            if in_string:
+                continue
+
+            if char == "{":
+
+                depth += 1
+
+            elif char == "}":
+
+                depth -= 1
+
+                if depth == 0:
+
+                    end = i
+                    break
+
+        if end == -1:
+
+            end = text.rfind(
+                "}"
+            )
+
+        if end <= start:
+
+            raise ValueError(
+                "Invalid JSON object"
+            )
+
+        json_text = text[
+            start:end + 1
+        ]
+
+        try:
+
+            parsed = json.loads(
+                json_text
+            )
+
+        except json.JSONDecodeError as e:
+
+            raise ValueError(
+                f"Invalid JSON returned by LLM: {e}"
+            )
+
+        if not isinstance(
+            parsed,
+            dict
+        ):
+
+            raise ValueError(
+                "LLM JSON is not an object"
+            )
+
+        return parsed
+
+    # =========================================================
+    # SCHEMA QUESTION
+    # =========================================================
+
+    @staticmethod
+    def _is_schema_question(
+        q: str
+    ) -> bool:
+
+        patterns = [
+            "what columns",
+            "which columns",
+            "list columns",
+            "show columns",
+            "column names",
+            "dataset columns",
+            "dataset schema",
+            "what is the schema",
+            "show schema",
+            "describe the dataset",
+            "describe dataset",
+            "dataset structure",
+            "what data is available",
+            "what fields",
+            "which fields",
+        ]
+
+        return any(
+            pattern in q
+            for pattern in patterns
+        )
+
+    # =========================================================
+    # NORMALIZATION
+    # =========================================================
+
+    def _normalize(
         self,
-        question: str
+        parsed: dict,
+        question: str,
+        schema: dict
     ) -> dict:
 
         q = question.lower()
 
-        # ── DEFAULT ─────────────────────────
+        parsed = dict(
+            parsed or {}
+        )
 
-        parsed = {
+        # -----------------------------------------------------
+        # DEFAULT STRUCTURE
+        # -----------------------------------------------------
 
-            "intent": "aggregate",
+        parsed.setdefault(
+            "intent",
+            "aggregate"
+        )
 
-            "metric": "total_amount",
+        parsed.setdefault(
+            "metric",
+            None
+        )
 
-            "dimensions": [],
+        parsed.setdefault(
+            "dimensions",
+            []
+        )
 
-            "filters": [],
+        parsed.setdefault(
+            "filters",
+            []
+        )
 
-            "limit": 10,
+        parsed.setdefault(
+            "limit",
+            10
+        )
 
-            "aggregation": "sum",
+        parsed.setdefault(
+            "aggregation",
+            "sum"
+        )
 
-            "order_by": {
+        parsed.setdefault(
+            "order_by",
+            None
+        )
 
-                "field": "revenue",
+        # -----------------------------------------------------
+        # BASIC NORMALIZATION
+        # -----------------------------------------------------
 
+        parsed["intent"] = str(
+            parsed["intent"] or "aggregate"
+        ).lower().strip()
+
+        parsed["aggregation"] = (
+            self._normalize_aggregation(
+                parsed["aggregation"]
+            )
+        )
+
+        parsed["dimensions"] = (
+            self._normalize_list(
+                parsed["dimensions"]
+            )
+        )
+
+        parsed["limit"] = (
+            self._normalize_limit(
+                parsed["limit"]
+            )
+        )
+
+        # -----------------------------------------------------
+        # IMPORTANT:
+        # RESOLVE LLM METRIC FIRST
+        # -----------------------------------------------------
+
+        parsed["metric"] = (
+            self._resolve_column(
+                parsed.get("metric"),
+                schema
+            )
+        )
+
+        # -----------------------------------------------------
+        # RESOLVE DIMENSIONS
+        # -----------------------------------------------------
+
+        resolved_dimensions = []
+
+        for dimension in parsed[
+            "dimensions"
+        ]:
+
+            resolved = (
+                self._resolve_column(
+                    dimension,
+                    schema
+                )
+            )
+
+            if resolved:
+
+                if resolved not in resolved_dimensions:
+
+                    resolved_dimensions.append(
+                        resolved
+                    )
+
+        parsed["dimensions"] = (
+            resolved_dimensions
+        )
+
+        # -----------------------------------------------------
+        # NORMALIZE LLM FILTERS
+        # -----------------------------------------------------
+
+        parsed["filters"] = (
+            self._normalize_filters(
+                parsed.get("filters"),
+                schema
+            )
+        )
+
+        # =====================================================
+        # SCHEMA QUESTION
+        # =====================================================
+
+        if self._is_schema_question(q):
+
+            parsed["intent"] = (
+                "schema_question"
+            )
+
+            parsed["metric"] = None
+            parsed["dimensions"] = []
+            parsed["filters"] = []
+            parsed["aggregation"] = None
+            parsed["order_by"] = None
+
+            return parsed
+
+        # =====================================================
+        # COUNT
+        # =====================================================
+
+        if self._is_count_question(q):
+
+            parsed["aggregation"] = (
+                "count"
+            )
+
+            if (
+                "patient" in q
+                and schema.get(
+                    "patient_column"
+                )
+            ):
+
+                parsed["metric"] = (
+                    schema[
+                        "patient_column"
+                    ]
+                )
+
+            elif (
+                "customer" in q
+                and schema.get(
+                    "customer_column"
+                )
+            ):
+
+                parsed["metric"] = (
+                    schema[
+                        "customer_column"
+                    ]
+                )
+
+            elif (
+                "product" in q
+                and schema.get(
+                    "product_column"
+                )
+            ):
+
+                parsed["metric"] = (
+                    schema[
+                        "product_column"
+                    ]
+                )
+
+            elif (
+                "row" in q
+                or "rows" in q
+                or "record" in q
+                or "records" in q
+            ):
+
+                parsed["metric"] = "*"
+
+            elif not self._is_valid_column(
+                parsed["metric"],
+                schema
+            ):
+
+                parsed["metric"] = (
+                    schema.get(
+                        "entity_column"
+                    )
+                    or "*"
+                )
+
+        # =====================================================
+        # METRIC FALLBACK
+        # =====================================================
+
+        # CRITICAL:
+        #
+        # Only determine metric from the question if
+        # the LLM did NOT return a valid metric.
+        #
+        # This fixes:
+        #
+        # admission_deposit -> age
+        # patientid -> age
+        #
+        if not self._is_valid_column(
+            parsed["metric"],
+            schema
+        ):
+
+            metric = (
+                self._metric_from_question(
+                    q,
+                    schema
+                )
+            )
+
+            if metric:
+
+                parsed["metric"] = metric
+
+        # =====================================================
+        # AGGREGATION FROM QUESTION
+        # =====================================================
+
+        question_aggregation = (
+            self._aggregation_from_question(
+                q
+            )
+        )
+
+        if question_aggregation:
+
+            parsed["aggregation"] = (
+                question_aggregation
+            )
+
+        # =====================================================
+        # DIMENSION DETECTION
+        # =====================================================
+
+        detected_dimension = (
+            self._dimension_from_question(
+                q,
+                schema
+            )
+        )
+
+        if (
+            detected_dimension
+            and detected_dimension
+            not in parsed["dimensions"]
+        ):
+
+            parsed["dimensions"].append(
+                detected_dimension
+            )
+
+        # =====================================================
+        # FILTER DETECTION
+        # =====================================================
+
+        detected_filters = (
+            self._extract_question_filters(
+                q,
+                schema
+            )
+        )
+
+        parsed["filters"] = (
+            self._merge_filters(
+                parsed["filters"],
+                detected_filters,
+                schema
+            )
+        )
+
+        # =====================================================
+        # TOP / BOTTOM
+        # =====================================================
+
+        if self._has_any(
+            q,
+            [
+                "top",
+                "best",
+                "highest",
+                "largest",
+                "most"
+            ]
+        ):
+
+            parsed["intent"] = (
+                "top_n"
+            )
+
+            parsed["order_by"] = {
+                "field": self._aggregation_alias(
+                    parsed["metric"],
+                    parsed["aggregation"]
+                ),
                 "direction": "desc"
             }
-        }
 
-        # ── TOP / BEST ─────────────────────
+        elif self._has_any(
+            q,
+            [
+                "bottom",
+                "worst",
+                "lowest",
+                "least"
+            ]
+        ):
+
+            parsed["intent"] = (
+                "bottom_n"
+            )
+
+            parsed["order_by"] = {
+                "field": self._aggregation_alias(
+                    parsed["metric"],
+                    parsed["aggregation"]
+                ),
+                "direction": "asc"
+            }
+
+        # =====================================================
+        # TREND
+        # =====================================================
+
+        if self._has_any(
+            q,
+            [
+                "trend",
+                "over time",
+                "monthly",
+                "daily",
+                "yearly",
+                "weekly",
+                "growth"
+            ]
+        ):
+
+            parsed["intent"] = (
+                "trend"
+            )
+
+            date_column = (
+                schema.get(
+                    "date_column"
+                )
+            )
+
+            if (
+                date_column
+                and date_column
+                not in parsed["dimensions"]
+            ):
+
+                parsed["dimensions"].append(
+                    date_column
+                )
+
+        # =====================================================
+        # DISTRIBUTION
+        # =====================================================
+
+        if self._has_any(
+            q,
+            [
+                "distribution",
+                "share",
+                "percentage",
+                "breakdown"
+            ]
+        ):
+
+            parsed["intent"] = (
+                "distribution"
+            )
+
+        # =====================================================
+        # COMPARE
+        # =====================================================
 
         if (
-            "top" in q
-            or "best" in q
-            or "highest" in q
-            or "dominat" in q
+            "compare" in q
+            or "comparison" in q
+            or "versus" in q
+            or " vs " in q
         ):
 
-            parsed["intent"] = "top_n"
+            parsed["intent"] = (
+                "compare"
+            )
 
-        # ── LOWEST / WORST ─────────────────
+        # =====================================================
+        # COUNT + DIMENSION
+        # =====================================================
 
         if (
-            "lowest" in q
-            or "worst" in q
-            or "minimum" in q
-            or "underperform" in q
+            parsed["aggregation"]
+            == "count"
+            and parsed["dimensions"]
         ):
 
-            parsed["intent"] = "bottom_n"
+            if parsed["intent"] == "count":
 
-            parsed["order_by"]["direction"] = "asc"
+                parsed["intent"] = (
+                    "aggregate"
+                )
 
-        # ── TREND ──────────────────────────
+        # =====================================================
+        # FINAL VALIDATION
+        # =====================================================
 
-        if (
-            "trend" in q
-            or "growth" in q
-            or "over time" in q
-            or "monthly" in q
-            or "daily" in q
-        ):
+        parsed["dimensions"] = [
+            dimension
+            for dimension
+            in parsed["dimensions"]
+            if self._is_valid_column(
+                dimension,
+                schema
+            )
+        ]
 
-            parsed["intent"] = "trend"
-
-        # ── DISTRIBUTION ───────────────────
-
-        if (
-            "distribution" in q
-            or "share" in q
-            or "percentage" in q
-            or "market share" in q
-        ):
-
-            parsed["intent"] = "distribution"
-
-        # ── COMPARE ────────────────────────
-
-        if "compare" in q:
-
-            parsed["intent"] = "compare"
-
-        # ── PRODUCT / CATEGORY / REGION ────────────────────────
-
-        if (
-            "top product" in q
-            or "products by revenue" in q
-            or "highest profit products" in q
-            or "product" in q
-        ):
-
-            parsed["dimensions"] = [
-                "product_name"
-            ]
-
-        elif (
-            "category" in q
-            or "revenue share by category" in q
-        ):
-
-            parsed["dimensions"] = [
-                "product_category"
-            ]
-
-        elif "region" in q:
-
-            parsed["dimensions"] = [
-                "region"
-            ]
-
-        # ── CITY ───────────────────────────
-
-        elif "city" in q:
-
-            parsed["dimensions"] = [
-                "city"
-            ]
-
-        # ── DATE ───────────────────────────
-
-        elif (
-            "month" in q
-            or "date" in q
-            or "daily" in q
-        ):
-
-            parsed["dimensions"] = [
-                "order_date"
-            ]
-
-        # ── PROFIT ─────────────────────────
-
-        if "profit" in q:
-
-            parsed["metric"] = "profit"
-
-            parsed["aggregation"] = "sum"
-
-        # ── ORDERS ─────────────────────────
-
-        if "order" in q:
-
-            parsed["metric"] = "*"
-
-            parsed["aggregation"] = "count"
-
-        # ── REVENUE ────────────────────────
-
-        if "revenue" in q:
-
-            parsed["metric"] = "total_amount"
-
-            parsed["aggregation"] = "sum"
-
-        # ── AVERAGE ────────────────────────
-
-        if "average" in q or "avg" in q:
-
-            parsed["aggregation"] = "avg"
-
-        # ── TOTAL ──────────────────────────
-
-        if "total" in q:
-
-            parsed["aggregation"] = "sum"
+        parsed["filters"] = (
+            self._normalize_filters(
+                parsed["filters"],
+                schema
+            )
+        )
 
         logger.info(
-            f"Fallback parsed intent: {parsed}"
+            f"Normalized intent: {parsed}"
         )
 
         return parsed
+
+    # =========================================================
+    # COLUMN RESOLUTION
+    # =========================================================
+
+    @staticmethod
+    def _resolve_column(
+        value,
+        schema: dict
+    ):
+
+        if value is None:
+            return None
+
+        value = str(
+            value
+        ).strip()
+
+        if not value:
+            return None
+
+        if value == "*":
+            return "*"
+
+        all_columns = (
+            ParserAgent._all_schema_columns(
+                schema
+            )
+        )
+
+        # -----------------------------------------------------
+        # Actual column
+        # -----------------------------------------------------
+
+        for column in all_columns:
+
+            if (
+                str(column).lower()
+                == value.lower()
+            ):
+
+                return column
+
+        # -----------------------------------------------------
+        # Semantic aliases
+        # -----------------------------------------------------
+
+        aliases = {
+
+            "patient_column":
+                "patient_column",
+
+            "patient":
+                "patient_column",
+
+            "patients":
+                "patient_column",
+
+            "patient_id":
+                "patient_column",
+
+            "patientid":
+                "patient_column",
+
+            "customer_column":
+                "customer_column",
+
+            "customer":
+                "customer_column",
+
+            "product_column":
+                "product_column",
+
+            "product":
+                "product_column",
+
+            "revenue_column":
+                "revenue_column",
+
+            "revenue":
+                "revenue_column",
+
+            "sales":
+                "revenue_column",
+
+            "profit_column":
+                "profit_column",
+
+            "profit":
+                "profit_column",
+
+            "quantity_column":
+                "quantity_column",
+
+            "quantity":
+                "quantity_column",
+
+            "department_column":
+                "department_column",
+
+            "department":
+                "department_column",
+
+            "hospital_column":
+                "hospital_column",
+
+            "hospital":
+                "hospital_column",
+
+            "diagnosis_column":
+                "diagnosis_column",
+
+            "diagnosis":
+                "diagnosis_column",
+
+            "region_column":
+                "region_column",
+
+            "region":
+                "region_column",
+
+            "date_column":
+                "date_column",
+
+            "date":
+                "date_column"
+        }
+
+        schema_key = aliases.get(
+            value.lower()
+        )
+
+        if schema_key:
+
+            resolved = schema.get(
+                schema_key
+            )
+
+            if resolved:
+
+                return resolved
+
+        return None
+
+    # =========================================================
+    # ALL SCHEMA COLUMNS
+    # =========================================================
+
+    @staticmethod
+    def _all_schema_columns(
+        schema: dict
+    ) -> list:
+
+        columns = []
+
+        for key in [
+            "metric_columns",
+            "category_columns"
+        ]:
+
+            columns.extend(
+                schema.get(
+                    key,
+                    []
+                ) or []
+            )
+
+        for key in [
+
+            "date_column",
+            "entity_column",
+            "revenue_column",
+            "profit_column",
+            "product_column",
+            "customer_column",
+            "quantity_column",
+            "patient_column",
+            "diagnosis_column",
+            "hospital_column",
+            "department_column",
+            "transaction_column",
+            "account_column",
+            "region_column"
+
+        ]:
+
+            value = schema.get(
+                key
+            )
+
+            if value:
+
+                columns.append(
+                    value
+                )
+
+        result = []
+
+        for column in columns:
+
+            if column not in result:
+
+                result.append(
+                    column
+                )
+
+        return result
+
+    # =========================================================
+    # VALID COLUMN
+    # =========================================================
+
+    @staticmethod
+    def _is_valid_column(
+        value,
+        schema: dict
+    ) -> bool:
+
+        if value == "*":
+            return True
+
+        if value is None:
+            return False
+
+        return any(
+            str(value).lower()
+            == str(column).lower()
+            for column
+            in ParserAgent._all_schema_columns(
+                schema
+            )
+        )
+
+    # =========================================================
+    # METRIC FROM QUESTION
+    # =========================================================
+
+    def _metric_from_question(
+        self,
+        q: str,
+        schema: dict
+    ):
+
+        # -----------------------------------------------------
+        # PATIENT COUNT
+        # -----------------------------------------------------
+
+        if self._is_count_question(q):
+
+            if (
+                "patient" in q
+                and schema.get(
+                    "patient_column"
+                )
+            ):
+
+                return schema[
+                    "patient_column"
+                ]
+
+            if (
+                "customer" in q
+                and schema.get(
+                    "customer_column"
+                )
+            ):
+
+                return schema[
+                    "customer_column"
+                ]
+
+            if (
+                "product" in q
+                and schema.get(
+                    "product_column"
+                )
+            ):
+
+                return schema[
+                    "product_column"
+                ]
+
+            if (
+                "row" in q
+                or "record" in q
+            ):
+
+                return "*"
+
+            return (
+                schema.get(
+                    "entity_column"
+                )
+                or "*"
+            )
+
+        # -----------------------------------------------------
+        # STAY
+        # -----------------------------------------------------
+
+        if self._has_any(
+            q,
+            [
+                "length of stay",
+                "hospital stay",
+                "length of hospitalization",
+                "average stay",
+                "avg stay"
+            ]
+        ):
+
+            return self._find_metric(
+                schema.get(
+                    "metric_columns",
+                    []
+                ),
+                [
+                    "stay",
+                    "length",
+                    "los"
+                ]
+            )
+
+        # -----------------------------------------------------
+        # AGE
+        # -----------------------------------------------------
+
+        if (
+            re.search(
+                r"\bage\b",
+                q
+            )
+            or "average age" in q
+            or "avg age" in q
+        ):
+
+            return self._find_metric(
+                schema.get(
+                    "metric_columns",
+                    []
+                ),
+                [
+                    "age"
+                ]
+            )
+
+        # -----------------------------------------------------
+        # ADMISSION DEPOSIT
+        # -----------------------------------------------------
+
+        if self._has_any(
+            q,
+            [
+                "admission deposit",
+                "admission cost",
+                "hospital cost",
+                "deposit"
+            ]
+        ):
+
+            return (
+                schema.get(
+                    "revenue_column"
+                )
+                or self._find_metric(
+                    schema.get(
+                        "metric_columns",
+                        []
+                    ),
+                    [
+                        "admission_deposit",
+                        "deposit"
+                    ]
+                )
+            )
+
+        # -----------------------------------------------------
+        # PROFIT
+        # -----------------------------------------------------
+
+        if (
+            "profit" in q
+            and schema.get(
+                "profit_column"
+            )
+        ):
+
+            return schema[
+                "profit_column"
+            ]
+
+        # -----------------------------------------------------
+        # REVENUE / SALES
+        # -----------------------------------------------------
+
+        if (
+            (
+                "revenue" in q
+                or "sales" in q
+            )
+            and schema.get(
+                "revenue_column"
+            )
+        ):
+
+            return schema[
+                "revenue_column"
+            ]
+
+        # -----------------------------------------------------
+        # QUANTITY
+        # -----------------------------------------------------
+
+        if (
+            (
+                "quantity" in q
+                or "units" in q
+            )
+            and schema.get(
+                "quantity_column"
+            )
+        ):
+
+            return schema[
+                "quantity_column"
+            ]
+
+        # -----------------------------------------------------
+        # EXACT COLUMN NAME
+        # -----------------------------------------------------
+
+        for column in (
+            self._all_schema_columns(
+                schema
+            )
+        ):
+
+            readable = (
+                str(column)
+                .lower()
+                .replace(
+                    "_",
+                    " "
+                )
+            )
+
+            if readable in q:
+
+                return column
+
+        return None
+
+    # =========================================================
+    # DIMENSION FROM QUESTION
+    # =========================================================
+
+    def _dimension_from_question(
+        self,
+        q: str,
+        schema: dict
+    ):
+
+        # Department
+        if (
+            "department" in q
+            and schema.get(
+                "department_column"
+            )
+        ):
+
+            return schema[
+                "department_column"
+            ]
+
+        # Admission type
+        if self._has_any(
+            q,
+            [
+                "admission type",
+                "type of admission",
+                "admission types"
+            ]
+        ):
+
+            return self._find_metric(
+                schema.get(
+                    "category_columns",
+                    []
+                ),
+                [
+                    "type_of_admission",
+                    "admission_type"
+                ]
+            )
+
+        # Severity
+        if self._has_any(
+            q,
+            [
+                "severity",
+                "severity of illness"
+            ]
+        ):
+
+            return self._find_metric(
+                schema.get(
+                    "category_columns",
+                    []
+                ),
+                [
+                    "severity_of_illness",
+                    "severity"
+                ]
+            )
+
+        # Ward
+        if "ward" in q:
+
+            return self._find_metric(
+                schema.get(
+                    "category_columns",
+                    []
+                ),
+                [
+                    "ward_type",
+                    "ward_facility_code",
+                    "ward"
+                ]
+            )
+
+        # Diagnosis
+        if (
+            "diagnosis" in q
+            and schema.get(
+                "diagnosis_column"
+            )
+        ):
+
+            return schema[
+                "diagnosis_column"
+            ]
+
+        # Region
+        if (
+            "region" in q
+            and schema.get(
+                "region_column"
+            )
+        ):
+
+            return schema[
+                "region_column"
+            ]
+
+        # Hospital
+        if (
+            "hospital" in q
+            and schema.get(
+                "hospital_column"
+            )
+        ):
+
+            if (
+                "hospital stay" not in q
+                and "length of stay" not in q
+            ):
+
+                return schema[
+                    "hospital_column"
+                ]
+
+        # Customer
+        if (
+            "customer" in q
+            and schema.get(
+                "customer_column"
+            )
+        ):
+
+            return schema[
+                "customer_column"
+            ]
+
+        # Product
+        if (
+            "product" in q
+            and schema.get(
+                "product_column"
+            )
+        ):
+
+            return schema[
+                "product_column"
+            ]
+
+        return None
+
+    # =========================================================
+    # FILTER EXTRACTION
+    # =========================================================
+
+    def _extract_question_filters(
+        self,
+        q: str,
+        schema: dict
+    ) -> list:
+
+        filters = []
+
+        # -----------------------------------------------------
+        # SEVERITY
+        # -----------------------------------------------------
+
+        severity_column = (
+            self._find_metric(
+                schema.get(
+                    "category_columns",
+                    []
+                ),
+                [
+                    "severity_of_illness",
+                    "severity"
+                ]
+            )
+        )
+
+        if severity_column:
+
+            for value in [
+                "minor",
+                "moderate",
+                "severe"
+            ]:
+
+                if re.search(
+                    rf"\b{value}\b",
+                    q
+                ):
+
+                    filters.append({
+                        "column":
+                            severity_column,
+                        "operator":
+                            "=",
+                        "value":
+                            value
+                    })
+
+                    break
+
+        # -----------------------------------------------------
+        # ADMISSION TYPE
+        # -----------------------------------------------------
+
+        admission_column = (
+            self._find_metric(
+                schema.get(
+                    "category_columns",
+                    []
+                ),
+                [
+                    "type_of_admission",
+                    "admission_type"
+                ]
+            )
+        )
+
+        if admission_column:
+
+            for value in [
+                "emergency",
+                "trauma",
+                "urgent",
+                "elective"
+            ]:
+
+                if re.search(
+                    rf"\b{value}\b",
+                    q
+                ):
+
+                    filters.append({
+                        "column":
+                            admission_column,
+                        "operator":
+                            "=",
+                        "value":
+                            value
+                    })
+
+                    break
+
+        # -----------------------------------------------------
+        # EXPLICIT FILTER
+        #
+        # Example:
+        # department = gynecology
+        # severity is severe
+        # -----------------------------------------------------
+
+        for column in (
+            self._all_schema_columns(
+                schema
+            )
+        ):
+
+            column_name = str(
+                column
+            )
+
+            readable = (
+                column_name
+                .replace(
+                    "_",
+                    " "
+                )
+            )
+
+            pattern = (
+                rf"(?:"
+                rf"{re.escape(readable)}"
+                rf"|"
+                rf"{re.escape(column_name)}"
+                rf")"
+                rf"\s*(?:=|is|equals|equal to)\s*"
+                rf"([a-zA-Z0-9_.-]+)"
+            )
+
+            match = re.search(
+                pattern,
+                q
+            )
+
+            if match:
+
+                filters.append({
+                    "column":
+                        column,
+                    "operator":
+                        "=",
+                    "value":
+                        match.group(1)
+                })
+
+        return filters
+
+    # =========================================================
+    # FILTER NORMALIZATION
+    # =========================================================
+
+    def _normalize_filters(
+        self,
+        filters,
+        schema: dict
+    ) -> list:
+
+        if not isinstance(
+            filters,
+            list
+        ):
+
+            return []
+
+        result = []
+
+        allowed = {
+            "=",
+            "==",
+            "!=",
+            "<>",
+            ">",
+            ">=",
+            "<",
+            "<=",
+            "in",
+            "not in"
+        }
+
+        for item in filters:
+
+            if not isinstance(
+                item,
+                dict
+            ):
+
+                continue
+
+            raw_column = (
+                item.get("column")
+                or item.get("field")
+            )
+
+            column = (
+                self._resolve_column(
+                    raw_column,
+                    schema
+                )
+            )
+
+            if not column:
+                continue
+
+            operator = str(
+                item.get(
+                    "operator",
+                    "="
+                )
+            ).lower().strip()
+
+            if operator not in allowed:
+
+                operator = "="
+
+            if operator == "==":
+
+                operator = "="
+
+            value = item.get(
+                "value"
+            )
+
+            if value is None:
+                continue
+
+            result.append({
+                "column":
+                    column,
+                "operator":
+                    operator,
+                "value":
+                    value
+            })
+
+        return result
+
+    # =========================================================
+    # MERGE FILTERS
+    # =========================================================
+
+    def _merge_filters(
+        self,
+        existing: list,
+        detected: list,
+        schema: dict
+    ) -> list:
+
+        merged = (
+            self._normalize_filters(
+                existing,
+                schema
+            )
+        )
+
+        detected = (
+            self._normalize_filters(
+                detected,
+                schema
+            )
+        )
+
+        for new_filter in detected:
+
+            exists = any(
+                (
+                    current["column"]
+                    == new_filter["column"]
+                    and
+                    current["operator"]
+                    == new_filter["operator"]
+                    and
+                    str(
+                        current["value"]
+                    ).lower()
+                    ==
+                    str(
+                        new_filter["value"]
+                    ).lower()
+                )
+                for current in merged
+            )
+
+            if not exists:
+
+                merged.append(
+                    new_filter
+                )
+
+        return merged
+
+    # =========================================================
+    # AGGREGATION
+    # =========================================================
+
+    @staticmethod
+    def _aggregation_from_question(
+        q: str
+    ):
+
+        if (
+            "how many" in q
+            or "number of" in q
+            or "count of" in q
+        ):
+
+            return "count"
+
+        if re.search(
+            r"\baverage\b|\bavg\b|\bmean\b",
+            q
+        ):
+
+            return "avg"
+
+        if re.search(
+            r"\bminimum\b|\bmin\b",
+            q
+        ):
+
+            return "min"
+
+        if re.search(
+            r"\bmaximum\b|\bmax\b",
+            q
+        ):
+
+            return "max"
+
+        if (
+            "total" in q
+            or "sum" in q
+        ):
+
+            return "sum"
+
+        return None
+
+    @staticmethod
+    def _normalize_aggregation(
+        value
+    ):
+
+        if value is None:
+            return "sum"
+
+        value = str(
+            value
+        ).lower().strip()
+
+        mapping = {
+            "average": "avg",
+            "mean": "avg",
+            "maximum": "max",
+            "minimum": "min",
+            "total": "sum"
+        }
+
+        return mapping.get(
+            value,
+            value
+        )
+
+    # =========================================================
+    # COUNT DETECTION
+    # =========================================================
+
+    @staticmethod
+    def _is_count_question(
+        q: str
+    ) -> bool:
+
+        return (
+            "how many" in q
+            or "number of" in q
+            or "count of" in q
+            or re.search(
+                r"\bcount\b",
+                q
+            ) is not None
+            or "total patients" in q
+            or "total patient" in q
+        )
+
+    # =========================================================
+    # FALLBACK PARSER
+    # =========================================================
+
+    def _fallback_parse(
+        self,
+        question: str,
+        schema: dict
+    ) -> dict:
+
+        q = question.lower().strip()
+
+        metric = (
+            self._metric_from_question(
+                q,
+                schema
+            )
+        )
+
+        if metric is None:
+
+            metric = (
+                schema.get(
+                    "revenue_column"
+                )
+                or (
+                    schema.get(
+                        "metric_columns"
+                    )
+                    or [None]
+                )[0]
+            )
+
+        aggregation = (
+            self._aggregation_from_question(
+                q
+            )
+            or "sum"
+        )
+
+        dimensions = []
+
+        dimension = (
+            self._dimension_from_question(
+                q,
+                schema
+            )
+        )
+
+        if dimension:
+
+            dimensions.append(
+                dimension
+            )
+
+        filters = (
+            self._extract_question_filters(
+                q,
+                schema
+            )
+        )
+
+        # -----------------------------------------------------
+        # TOP
+        # -----------------------------------------------------
+
+        if self._has_any(
+            q,
+            [
+                "top",
+                "best",
+                "highest",
+                "largest",
+                "most"
+            ]
+        ):
+
+            intent = "top_n"
+
+            order_by = {
+                "field":
+                    self._aggregation_alias(
+                        metric,
+                        aggregation
+                    ),
+                "direction":
+                    "desc"
+            }
+
+        # -----------------------------------------------------
+        # BOTTOM
+        # -----------------------------------------------------
+
+        elif self._has_any(
+            q,
+            [
+                "bottom",
+                "worst",
+                "lowest",
+                "least"
+            ]
+        ):
+
+            intent = "bottom_n"
+
+            order_by = {
+                "field":
+                    self._aggregation_alias(
+                        metric,
+                        aggregation
+                    ),
+                "direction":
+                    "asc"
+            }
+
+        # -----------------------------------------------------
+        # TREND
+        # -----------------------------------------------------
+
+        elif self._has_any(
+            q,
+            [
+                "trend",
+                "over time",
+                "monthly",
+                "daily",
+                "yearly",
+                "weekly"
+            ]
+        ):
+
+            intent = "trend"
+            order_by = None
+
+            date_column = (
+                schema.get(
+                    "date_column"
+                )
+            )
+
+            if (
+                date_column
+                and date_column
+                not in dimensions
+            ):
+
+                dimensions.append(
+                    date_column
+                )
+
+        # -----------------------------------------------------
+        # DISTRIBUTION
+        # -----------------------------------------------------
+
+        elif self._has_any(
+            q,
+            [
+                "distribution",
+                "breakdown",
+                "share",
+                "percentage"
+            ]
+        ):
+
+            intent = "distribution"
+            order_by = None
+
+        # -----------------------------------------------------
+        # COMPARE
+        # -----------------------------------------------------
+
+        elif (
+            "compare" in q
+            or "comparison" in q
+            or "versus" in q
+            or " vs " in q
+        ):
+
+            intent = "compare"
+            order_by = None
+
+        # -----------------------------------------------------
+        # COUNT
+        # -----------------------------------------------------
+
+        elif (
+            aggregation == "count"
+            and not dimensions
+        ):
+
+            intent = "count"
+            order_by = None
+
+        else:
+
+            intent = "aggregate"
+            order_by = None
+
+        result = {
+            "intent":
+                intent,
+            "metric":
+                metric,
+            "dimensions":
+                dimensions,
+            "filters":
+                filters,
+            "limit":
+                None
+                if (
+                    intent == "count"
+                    and not dimensions
+                )
+                else 10,
+            "aggregation":
+                aggregation,
+            "order_by":
+                order_by
+        }
+
+        logger.info(
+            f"Fallback parsed intent: {result}"
+        )
+
+        return result
+
+    # =========================================================
+    # HELPERS
+    # =========================================================
+
+    @staticmethod
+    def _normalize_list(
+        value
+    ) -> list:
+
+        if value is None:
+            return []
+
+        if isinstance(
+            value,
+            str
+        ):
+
+            return [value]
+
+        if isinstance(
+            value,
+            list
+        ):
+
+            return value
+
+        return []
+
+    @staticmethod
+    def _normalize_limit(
+        value
+    ):
+
+        try:
+
+            if value is None:
+                return 10
+
+            value = int(
+                value
+            )
+
+            if value <= 0:
+                return 10
+
+            return min(
+                value,
+                1000
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            return 10
+
+    @staticmethod
+    def _aggregation_alias(
+        metric,
+        aggregation
+    ):
+
+        if metric == "*":
+            return "count"
+
+        if aggregation == "count":
+            return "total_count"
+
+        if not metric:
+            return None
+
+        return (
+            f"{aggregation}_{metric}"
+        )
+
+    @staticmethod
+    def _has_any(
+        q: str,
+        values: list
+    ) -> bool:
+
+        return any(
+            value in q
+            for value in values
+        )
+
+    @staticmethod
+    def _find_metric(
+        columns,
+        keywords
+    ):
+
+        for column in (
+            columns or []
+        ):
+
+            lower = str(
+                column
+            ).lower()
+
+            for keyword in keywords:
+
+                if (
+                    keyword.lower()
+                    in lower
+                ):
+
+                    return column
+
+        return None

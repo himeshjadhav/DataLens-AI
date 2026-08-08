@@ -1,4 +1,7 @@
+import pandas as pd
+
 from utils.logger import setup_logger
+
 
 logger = setup_logger(__name__)
 
@@ -12,7 +15,6 @@ class RecommendationAgent:
         insights,
         root_cause,
         anomalies
-
     ):
 
         if df is None or df.empty:
@@ -20,174 +22,210 @@ class RecommendationAgent:
 
         try:
 
-            first_col = df.columns[0]
-            second_col = df.columns[1]
-
-            top_row = df.iloc[0]
-
-            top_name = str(
-                top_row[first_col]
+            numeric_columns = list(
+                df.select_dtypes(
+                    include="number"
+                ).columns
             )
 
-            top_value = float(
-                top_row[second_col]
+            if not numeric_columns:
+
+                return [
+                    "Review the categorical "
+                    "distribution and identify "
+                    "areas requiring further analysis."
+                ]
+
+            metric_col = self._choose_metric(
+                df,
+                numeric_columns
             )
 
-            total = float(
-                df[second_col].sum()
-            )
+            values = pd.to_numeric(
+                df[metric_col],
+                errors="coerce"
+            ).dropna()
 
-            contribution = (
-                top_value / total * 100
-            ) if total else 0
+            if values.empty:
+                return []
 
             recommendations = []
 
-            col = first_col.lower()
-            metric = second_col.lower()
+            entity_col = self._find_entity_column(
+                df,
+                metric_col
+            )
 
-            # ----------------------------
-            # CUSTOMER
-            # ----------------------------
+            # -------------------------------------------------
+            # SINGLE VALUE
+            # -------------------------------------------------
 
-            if "customer" in col:
+            if len(df) == 1:
 
                 recommendations.append(
-                    f"Strengthen relationships with {top_name}, your highest-performing customer."
+                    "Use the reported KPI as a "
+                    "baseline and monitor it over time "
+                    "to identify meaningful changes."
+                )
+
+                if anomalies:
+
+                    recommendations.append(
+                        "Investigate the detected anomalies "
+                        "before making operational decisions."
+                    )
+
+                logger.info(
+                    "Recommendation Agent generated recommendations"
+                )
+
+                return recommendations
+
+            # -------------------------------------------------
+            # TOP ENTITY
+            # -------------------------------------------------
+
+            if entity_col:
+
+                top_index = values.idxmax()
+
+                top_name = str(
+                    df.loc[
+                        top_index,
+                        entity_col
+                    ]
+                )
+
+                top_value = float(
+                    df.loc[
+                        top_index,
+                        metric_col
+                    ]
+                )
+
+                total = float(
+                    values.sum()
+                )
+
+                contribution = (
+                    top_value / total * 100
+                ) if total else 0
+
+                entity_name = (
+                    self._friendly_entity(
+                        entity_col
+                    )
                 )
 
                 recommendations.append(
-                    "Launch loyalty and retention programs for high-value customers."
+                    f"Prioritize monitoring and "
+                    f"learning from the top-performing "
+                    f"{entity_name.lower()} "
+                    f"'{top_name}'."
                 )
 
-                recommendations.append(
-                    "Diversify revenue by acquiring new customers to reduce dependency."
-                )
+                if contribution >= 50:
 
-            # ----------------------------
-            # PRODUCT
-            # ----------------------------
+                    recommendations.append(
+                        "Performance is highly concentrated; "
+                        "diversify across additional entities "
+                        "to reduce dependency risk."
+                    )
 
-            elif "product" in col:
+                elif contribution >= 30:
 
-                recommendations.append(
-                    f"Increase inventory for '{top_name}' to meet customer demand."
-                )
+                    recommendations.append(
+                        "Monitor concentration levels and "
+                        "identify additional entities that "
+                        "can improve overall performance."
+                    )
 
-                recommendations.append(
-                    "Bundle top-performing products with complementary items."
-                )
+                else:
 
-                recommendations.append(
-                    "Analyze pricing strategies of successful products."
-                )
+                    recommendations.append(
+                        "Performance is relatively distributed; "
+                        "continue monitoring for emerging "
+                        "leaders and underperformers."
+                    )
 
-            # ----------------------------
-            # CATEGORY
-            # ----------------------------
+            # -------------------------------------------------
+            # METRIC-SPECIFIC
+            # -------------------------------------------------
 
-            elif "category" in col:
-
-                recommendations.append(
-                    f"Continue investing in the '{top_name}' category as it leads overall performance."
-                )
-
-                recommendations.append(
-                    "Evaluate underperforming categories for optimization opportunities."
-                )
-
-                recommendations.append(
-                    "Promote cross-selling between strong and weaker categories."
-                )
-
-            # ----------------------------
-            # REGION
-            # ----------------------------
-
-            elif "region" in col:
-
-                recommendations.append(
-                    f"Expand business initiatives in the '{top_name}' region."
-                )
-
-                recommendations.append(
-                    "Review low-performing regions for growth opportunities."
-                )
-
-                recommendations.append(
-                    "Allocate marketing resources based on regional performance."
-                )
-
-            # ----------------------------
-            # STATE
-            # ----------------------------
-
-            elif "state" in col:
-
-                recommendations.append(
-                    f"Increase investments in '{top_name}' where business performance is strongest."
-                )
-
-                recommendations.append(
-                    "Compare successful states to identify best practices."
-                )
-
-            # ----------------------------
-            # GENERIC
-            # ----------------------------
-
-            else:
-
-                recommendations.append(
-                    "Focus on improving overall business performance."
-                )
-
-                recommendations.append(
-                    "Monitor key performance indicators regularly."
-                )
-
-            # ----------------------------
-            # Contribution-based advice
-            # ----------------------------
-
-            if contribution >= 50:
-
-                recommendations.append(
-                    "Business performance is highly concentrated. Reduce dependency by diversifying across additional entities."
-                )
-
-            elif contribution >= 30:
-
-                recommendations.append(
-                    "Monitor concentration levels to maintain a balanced performance portfolio."
-                )
-
-            else:
-
-                recommendations.append(
-                    "Current performance distribution appears healthy. Continue monitoring for changes."
-                )
-
-            # ----------------------------
-            # Metric-specific advice
-            # ----------------------------
+            metric = str(
+                metric_col
+            ).lower()
 
             if "profit" in metric:
 
                 recommendations.append(
-                    "Improve profit margins by optimizing pricing and operational costs."
+                    "Review pricing, operating costs, "
+                    "and low-margin segments to identify "
+                    "profit improvement opportunities."
                 )
 
-            elif "sale" in metric or "revenue" in metric:
+            elif any(
+                word in metric
+                for word in [
+                    "sales",
+                    "revenue",
+                    "amount",
+                    "billing",
+                    "deposit",
+                    "cost",
+                ]
+            ):
 
                 recommendations.append(
-                    "Increase revenue through targeted marketing and customer acquisition campaigns."
+                    "Monitor the strongest and weakest "
+                    "segments and prioritize actions "
+                    "that improve the overall financial metric."
                 )
 
-            elif "quantity" in metric:
+            elif (
+                "stay" in metric
+                or "length" in metric
+            ):
 
                 recommendations.append(
-                    "Review inventory levels to ensure product availability."
+                    "Investigate unusually high or low "
+                    "length-of-stay values and compare "
+                    "them across departments or admission groups."
+                )
+
+            elif (
+                "count" in metric
+                or "number" in metric
+            ):
+
+                recommendations.append(
+                    "Monitor changes in population or "
+                    "record volume over time and investigate "
+                    "unexpected spikes or declines."
+                )
+
+            # -------------------------------------------------
+            # ANOMALIES
+            # -------------------------------------------------
+
+            if anomalies:
+
+                recommendations.append(
+                    f"Investigate the {len(anomalies)} "
+                    "detected anomalous observations "
+                    "before drawing conclusions."
+                )
+
+            # -------------------------------------------------
+            # ROOT CAUSE
+            # -------------------------------------------------
+
+            if root_cause:
+
+                recommendations.append(
+                    "Use the root-cause findings to "
+                    "prioritize the dimensions with the "
+                    "largest measurable impact."
                 )
 
             logger.info(
@@ -205,3 +243,75 @@ class RecommendationAgent:
             return [
                 "No recommendations available."
             ]
+
+    @staticmethod
+    def _choose_metric(
+        df,
+        numeric_columns
+    ):
+
+        preferred = [
+            "total_profit",
+            "profit",
+            "sales",
+            "revenue",
+            "amount",
+            "billing_amount",
+            "admission_deposit",
+            "total_count",
+            "count",
+        ]
+
+        for preferred_name in preferred:
+
+            for col in numeric_columns:
+
+                if str(col).lower() == preferred_name:
+                    return col
+
+        return numeric_columns[-1]
+
+    @staticmethod
+    def _find_entity_column(
+        df,
+        metric_col
+    ):
+
+        for col in df.columns:
+
+            if col == metric_col:
+                continue
+
+            if not pd.api.types.is_numeric_dtype(
+                df[col]
+            ):
+
+                return col
+
+        return None
+
+    @staticmethod
+    def _friendly_entity(
+        column
+    ):
+
+        mapping = {
+            "patientid": "patient",
+            "patient_id": "patient",
+            "customer_name": "customer",
+            "customer_id": "customer",
+            "product_name": "product",
+            "department": "department",
+            "diagnosis": "diagnosis",
+            "region": "region",
+            "hospital_code": "hospital",
+        }
+
+        key = str(column).lower()
+
+        return mapping.get(
+            key,
+            str(column)
+            .replace("_", " ")
+            .lower()
+        )

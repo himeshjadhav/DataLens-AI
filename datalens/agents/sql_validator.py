@@ -2,12 +2,16 @@ import re
 
 from utils.logger import setup_logger
 
+
 logger = setup_logger(__name__)
 
 
 class SQLValidator:
 
-    def validate(self, sql: str) -> str:
+    def validate(
+        self,
+        sql: str
+    ) -> str:
 
         if not sql:
             return sql
@@ -16,52 +20,65 @@ class SQLValidator:
 
             # Remove markdown
             sql = (
-                sql.replace("```sql", "")
+                sql
+                .replace("```sql", "")
                 .replace("```", "")
                 .strip()
             )
 
-            # Remove semicolon
+            # Remove trailing semicolon
             sql = sql.rstrip(";")
 
-            # -----------------------------
-            # Fix ORDER BY alias
-            # -----------------------------
+            # -------------------------------------------------
+            # LIMIT SANITIZATION
+            # -------------------------------------------------
 
-            alias_match = re.search(
-                r"AS\s+([A-Za-z_][A-Za-z0-9_]*)",
+            limit_match = re.search(
+                r"\bLIMIT\s+(\d+)",
                 sql,
                 flags=re.IGNORECASE
             )
 
-            if alias_match:
+            if limit_match:
 
-                alias = alias_match.group(1)
+                limit = int(
+                    limit_match.group(1)
+                )
 
-                order_match = re.search(
-                    r"ORDER\s+BY\s+([A-Za-z_][A-Za-z0-9_]*)",
+                limit = max(
+                    1,
+                    min(
+                        limit,
+                        100
+                    )
+                )
+
+                sql = re.sub(
+                    r"\bLIMIT\s+\d+",
+                    f"LIMIT {limit}",
                     sql,
                     flags=re.IGNORECASE
                 )
 
-                if order_match:
+            # -------------------------------------------------
+            # REMOVE EMPTY ORDER BY
+            # -------------------------------------------------
 
-                    current = order_match.group(1)
+            sql = re.sub(
+                r"\bORDER\s+BY\s*$",
+                "",
+                sql,
+                flags=re.IGNORECASE
+            ).strip()
 
-                    if current != alias:
+            # -------------------------------------------------
+            # ENSURE LIMIT FOR SELECT
+            # -------------------------------------------------
 
-                        sql = re.sub(
-                            r"ORDER\s+BY\s+[A-Za-z_][A-Za-z0-9_]*",
-                            f"ORDER BY {alias}",
-                            sql,
-                            flags=re.IGNORECASE
-                        )
-
-            # -----------------------------
-            # Ensure LIMIT exists
-            # -----------------------------
-
-            if "LIMIT" not in sql.upper():
+            if (
+                sql.upper().startswith("SELECT")
+                and "LIMIT" not in sql.upper()
+            ):
 
                 sql += "\nLIMIT 100"
 

@@ -1,14 +1,21 @@
 """
 Dataset Store — In-memory DuckDB registry.
+
 Handles CSV, Excel, JSON, and Parquet loading.
 All datasets are stored as DuckDB tables for fast SQL execution.
+
+Also provides dataset-aware categorical value resolution for
+natural-language filters.
 """
 
 import duckdb
 import pandas as pd
+
 from pathlib import Path
 from typing import Optional
+
 from utils.logger import setup_logger
+
 
 logger = setup_logger(__name__)
 
@@ -28,7 +35,9 @@ class DatasetStore:
 
         return cls._instance
 
-    # ─────────────────────────────────────────────
+    # =========================================================
+    # LOAD FILE
+    # =========================================================
 
     def load_file(
         self,
@@ -38,7 +47,7 @@ class DatasetStore:
     ) -> dict:
 
         """
-        Load dataset file and register in DuckDB.
+        Load dataset file and register it in DuckDB.
         """
 
         ext = Path(path).suffix.lower()
@@ -47,7 +56,9 @@ class DatasetStore:
             f"Loading dataset '{name}' ({ext}) as '{dataset_id}'"
         )
 
-        # ── LOAD FILE ───────────────────────────
+        # -----------------------------------------------------
+        # LOAD FILE
+        # -----------------------------------------------------
 
         if ext == ".csv":
 
@@ -70,8 +81,10 @@ class DatasetStore:
             raise ValueError(
                 f"Unsupported file type: {ext}"
             )
-    
-        # ── NORMALIZE COLUMN NAMES ─────────────
+
+        # -----------------------------------------------------
+        # NORMALIZE COLUMN NAMES
+        # -----------------------------------------------------
 
         df.columns = [
 
@@ -83,27 +96,61 @@ class DatasetStore:
             .replace("/", "_")
 
             for col in df.columns
+
         ]
 
-        # ── AUTO CONVERT NUMERIC TYPES ─────────
+        # -----------------------------------------------------
+        # AUTO CONVERT NUMERIC TYPES
+        # -----------------------------------------------------
 
         for col in df.columns:
 
             try:
 
+                # Don't force conversion of columns that are
+                # clearly textual categorical fields.
+
+                if (
+                    df[col].dtype == "object"
+                    and df[col].dropna().empty
+                ):
+                    continue
+
                 converted = pd.to_numeric(
-                    df[col]
+                    df[col],
+                    errors="coerce"
                 )
 
-                # Only replace if conversion worked
-                if converted.notnull().sum() > 0:
+                original_non_null = (
+                    df[col]
+                    .notna()
+                    .sum()
+                )
+
+                converted_non_null = (
+                    converted
+                    .notna()
+                    .sum()
+                )
+
+                # Convert only when essentially all existing
+                # values can be represented numerically.
+
+                if (
+                    original_non_null > 0
+                    and converted_non_null
+                    == original_non_null
+                ):
 
                     df[col] = converted
 
             except Exception:
+
                 pass
 
-        # ── CONVERT DATES ──────────────────────
+        # -----------------------------------------------------
+        # CONVERT DATES
+        # -----------------------------------------------------
 
         for col in df.columns:
 
@@ -116,9 +163,12 @@ class DatasetStore:
                     )
 
                 except Exception:
+
                     pass
 
-        # ── CLEAN NULLS ────────────────────────
+        # -----------------------------------------------------
+        # CLEAN NULLS
+        # -----------------------------------------------------
 
         df = df.fillna("")
 
@@ -128,7 +178,9 @@ class DatasetStore:
             name
         )
 
-    # ─────────────────────────────────────────────
+    # =========================================================
+    # SAMPLE DATASET
+    # =========================================================
 
     def load_sample(self):
 
@@ -137,10 +189,9 @@ class DatasetStore:
         """
 
         import numpy as np
+        import random
 
         from datetime import datetime, timedelta
-
-        import random
 
         random.seed(42)
 
@@ -171,45 +222,85 @@ class DatasetStore:
 
         n = 500
 
-        base_date = datetime(2025, 1, 1)
+        base_date = datetime(
+            2025,
+            1,
+            1
+        )
 
         rows = []
 
         for i in range(n):
 
             revenue = round(
-                random.uniform(1000, 50000),
+                random.uniform(
+                    1000,
+                    50000
+                ),
                 2
             )
 
             cost = round(
-                revenue * random.uniform(0.4, 0.8),
+                revenue
+                * random.uniform(
+                    0.4,
+                    0.8
+                ),
                 2
             )
 
             rows.append({
 
-                "order_id": 1000 + i,
+                "order_id":
+                    1000 + i,
 
-                "product_name": random.choice(products),
+                "product_name":
+                    random.choice(
+                        products
+                    ),
 
-                "region": random.choice(regions),
+                "region":
+                    random.choice(
+                        regions
+                    ),
 
-                "category": random.choice(categories),
+                "category":
+                    random.choice(
+                        categories
+                    ),
 
-                "revenue": revenue,
+                "revenue":
+                    revenue,
 
-                "quantity": random.randint(1, 10),
+                "quantity":
+                    random.randint(
+                        1,
+                        10
+                    ),
 
-                "profit_margin": round(
-                    ((revenue - cost) / revenue) * 100,
-                    2
-                ),
+                "profit_margin":
+                    round(
+                        (
+                            (
+                                revenue
+                                - cost
+                            )
+                            / revenue
+                        )
+                        * 100,
+                        2
+                    ),
 
-                "order_date": (
-                    base_date +
-                    timedelta(days=random.randint(0, 90))
-                ).date()
+                "order_date":
+                    (
+                        base_date
+                        + timedelta(
+                            days=random.randint(
+                                0,
+                                90
+                            )
+                        )
+                    ).date()
             })
 
         df = pd.DataFrame(rows)
@@ -224,7 +315,9 @@ class DatasetStore:
             "Sample dataset loaded successfully"
         )
 
-    # ─────────────────────────────────────────────
+    # =========================================================
+    # REGISTER DATAFRAME
+    # =========================================================
 
     def _register_df(
         self,
@@ -259,37 +352,51 @@ class DatasetStore:
             """
         )
 
-        schema_summary = self._build_schema_summary(
-            df,
-            table_name
+        schema_summary = (
+            self._build_schema_summary(
+                df,
+                table_name
+            )
         )
 
         meta = {
 
             "con": con,
 
-            "table_name": table_name,
+            "table_name":
+                table_name,
 
-            "schema_summary": schema_summary,
+            "schema_summary":
+                schema_summary,
 
-            "name": name,
+            "name":
+                name,
 
-            "rows": len(df),
+            "rows":
+                len(df),
 
-            "columns": len(df.columns),
+            "columns":
+                len(df.columns),
 
-            "df": df,
+            "df":
+                df,
         }
 
-        self._datasets[dataset_id] = meta
+        self._datasets[
+            dataset_id
+        ] = meta
 
         logger.info(
-            f"Registered '{dataset_id}' as table '{table_name}' ({len(df)} rows)"
+            f"Registered '{dataset_id}' "
+            f"as table '{table_name}' "
+            f"({len(df)} rows)"
         )
 
         return meta
 
-    # ─────────────────────────────────────────────
+    # =========================================================
+    # BUILD SCHEMA SUMMARY
+    # =========================================================
 
     def _build_schema_summary(
         self,
@@ -315,23 +422,234 @@ class DatasetStore:
             )
 
             parts.append(
-                f"{col} ({dtype}) sample={sample}"
+                f"{col} ({dtype}) "
+                f"sample={sample}"
             )
 
         return "\n".join(parts)
 
-    # ─────────────────────────────────────────────
+    # =========================================================
+    # RESOLVE CATEGORICAL VALUE
+    # =========================================================
+
+    def resolve_categorical_value(
+        self,
+        dataset_id: str,
+        column: str,
+        value: str
+    ):
+        """
+        Resolve a natural-language filter value against
+        the actual values present in the uploaded dataset.
+
+        Examples:
+
+            "Emergency" -> matching actual dataset value
+
+            "severe" -> matching actual dataset value
+
+        Returns:
+            actual dataset value
+            OR None when no safe match exists.
+        """
+
+        meta = self._datasets.get(
+            dataset_id
+        )
+
+        if not meta:
+
+            logger.warning(
+                f"Dataset '{dataset_id}' "
+                f"not found while resolving "
+                f"'{column}={value}'"
+            )
+
+            return None
+
+        df = meta.get("df")
+
+        if df is None:
+
+            return None
+
+        # -----------------------------------------------------
+        # CHECK COLUMN
+        # -----------------------------------------------------
+
+        if column not in df.columns:
+
+            logger.warning(
+                f"Column '{column}' "
+                f"not found in dataset "
+                f"'{dataset_id}'"
+            )
+
+            return None
+
+        # -----------------------------------------------------
+        # CLEAN INPUT
+        # -----------------------------------------------------
+
+        requested = str(
+            value
+        ).strip()
+
+        if not requested:
+
+            return None
+
+        # -----------------------------------------------------
+        # ACTUAL UNIQUE VALUES
+        # -----------------------------------------------------
+
+        series = df[column]
+
+        unique_values = (
+            series
+            .dropna()
+            .unique()
+            .tolist()
+        )
+
+        if not unique_values:
+
+            return None
+
+        # -----------------------------------------------------
+        # EXACT STRING MATCH
+        # -----------------------------------------------------
+
+        requested_lower = (
+            requested.lower()
+        )
+
+        for actual in unique_values:
+
+            actual_string = str(
+                actual
+            ).strip()
+
+            if (
+                actual_string.lower()
+                == requested_lower
+            ):
+
+                logger.info(
+                    f"Resolved filter: "
+                    f"{column}='{value}' "
+                    f"-> '{actual}'"
+                )
+
+                return actual
+
+        # -----------------------------------------------------
+        # CASE-INSENSITIVE CONTAINMENT
+        # -----------------------------------------------------
+
+        for actual in unique_values:
+
+            actual_string = str(
+                actual
+            ).strip()
+            actual_lower = (
+                actual_string.lower()
+            )
+
+            if (
+                requested_lower
+                in actual_lower
+                or actual_lower
+                in requested_lower
+            ):
+
+                logger.info(
+                    f"Resolved fuzzy filter: "
+                    f"{column}='{value}' "
+                    f"-> '{actual}'"
+                )
+
+                return actual
+
+        # -----------------------------------------------------
+        # NUMERIC INPUT
+        # -----------------------------------------------------
+
+        try:
+
+            requested_numeric = float(
+                requested
+            )
+
+            for actual in unique_values:
+
+                try:
+
+                    actual_numeric = float(
+                        actual
+                    )
+
+                    if (
+                        actual_numeric
+                        == requested_numeric
+                    ):
+
+                        logger.info(
+                            f"Resolved numeric filter: "
+                            f"{column}='{value}' "
+                            f"-> {actual}"
+                        )
+
+                        return actual
+
+                except (
+                    ValueError,
+                    TypeError
+                ):
+
+                    continue
+
+        except (
+            ValueError,
+            TypeError
+        ):
+
+            pass
+
+        # -----------------------------------------------------
+        # NO SAFE MATCH
+        # -----------------------------------------------------
+
+        logger.warning(
+            f"Could not resolve filter "
+            f"{column}='{value}'"
+        )
+
+        return None
+
+    # =========================================================
+    # GET CONNECTION
+    # =========================================================
 
     def get_connection(
         self,
         dataset_id: str
-    ) -> Optional[duckdb.DuckDBPyConnection]:
+    ) -> Optional[
+        duckdb.DuckDBPyConnection
+    ]:
 
         return (
             self._datasets
-            .get(dataset_id, {})
+            .get(
+                dataset_id,
+                {}
+            )
             .get("con")
         )
+
+    # =========================================================
+    # GET TABLE NAME
+    # =========================================================
 
     def get_table_name(
         self,
@@ -340,9 +658,19 @@ class DatasetStore:
 
         return (
             self._datasets
-            .get(dataset_id, {})
-            .get("table_name", "sales")
+            .get(
+                dataset_id,
+                {}
+            )
+            .get(
+                "table_name",
+                "sales"
+            )
         )
+
+    # =========================================================
+    # GET SCHEMA
+    # =========================================================
 
     def get_schema_summary(
         self,
@@ -351,12 +679,19 @@ class DatasetStore:
 
         return (
             self._datasets
-            .get(dataset_id, {})
+            .get(
+                dataset_id,
+                {}
+            )
             .get(
                 "schema_summary",
                 "No schema available"
             )
         )
+
+    # =========================================================
+    # GET META
+    # =========================================================
 
     def get_meta(
         self,
@@ -367,20 +702,43 @@ class DatasetStore:
             dataset_id
         )
 
-    def list_datasets(self) -> list[dict]:
+    # =========================================================
+    # LIST DATASETS
+    # =========================================================
+
+    def list_datasets(
+        self
+    ) -> list[dict]:
 
         return [
 
             {
                 "id": k,
-                "name": v["name"],
-                "rows": v["rows"],
-                "columns": v["columns"]
+
+                "name":
+                    v["name"],
+
+                "rows":
+                    v["rows"],
+
+                "columns":
+                    v["columns"]
+
             }
 
-            for k, v in self._datasets.items()
+            for k, v
+            in self._datasets.items()
+
         ]
 
-    def count(self) -> int:
+    # =========================================================
+    # DATASET COUNT
+    # =========================================================
 
-        return len(self._datasets)
+    def count(
+        self
+    ) -> int:
+
+        return len(
+            self._datasets
+        )

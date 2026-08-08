@@ -1,4 +1,7 @@
+import pandas as pd
+
 from utils.logger import setup_logger
+
 
 logger = setup_logger(__name__)
 
@@ -16,270 +19,216 @@ class InsightAgent:
 
         try:
 
-            first_col = df.columns[0]
-            second_col = df.columns[1]
+            numeric_columns = list(
+                df.select_dtypes(
+                    include="number"
+                ).columns
+            )
 
-            total = float(df[second_col].sum())
-            average = float(df[second_col].mean())
-            maximum = float(df[second_col].max())
-            minimum = float(df[second_col].min())
-            std = float(df[second_col].std())
+            # -------------------------------------------------
+            # NO NUMERIC DATA
+            # -------------------------------------------------
 
-            top_row = df.iloc[0]
+            if not numeric_columns:
 
-            top_name = str(top_row[first_col])
-            top_value = float(top_row[second_col])
+                return (
+                    "The query returned categorical "
+                    "or metadata information without "
+                    "a numeric measure to summarize."
+                )
+
+            metric_col = self._choose_metric(
+                df,
+                numeric_columns
+            )
+
+            # -------------------------------------------------
+            # SINGLE VALUE RESULT
+            # -------------------------------------------------
+
+            if (
+                len(df) == 1
+                and len(df.columns) == 1
+            ):
+
+                value = float(
+                    df.iloc[0][metric_col]
+                )
+
+                label = self._friendly_metric(
+                    metric_col
+                )
+
+                logger.info(
+                    "Insight Agent generated single-value insight"
+                )
+
+                return (
+                    f"• {label.title()}: "
+                    f"{self._format(value, metric_col)}."
+                )
+
+            # -------------------------------------------------
+            # ENTITY COLUMN
+            # -------------------------------------------------
+
+            entity_col = self._find_entity_column(
+                df,
+                metric_col
+            )
+
+            # -------------------------------------------------
+            # BASIC METRICS
+            # -------------------------------------------------
+
+            values = pd.to_numeric(
+                df[metric_col],
+                errors="coerce"
+            ).dropna()
+
+            if values.empty:
+
+                return (
+                    "No numeric values were available "
+                    "for insight generation."
+                )
+
+            total = float(values.sum())
+            average = float(values.mean())
+            maximum = float(values.max())
+            minimum = float(values.min())
+
+            std = float(
+                values.std()
+            ) if len(values) > 1 else 0.0
 
             insights = []
 
             # -------------------------------------------------
-            # Friendly Entity Name
+            # TOP PERFORMER
             # -------------------------------------------------
 
-            col = first_col.lower()
+            if entity_col:
 
-            if "customer" in col:
-                entity = "Customer"
-                entity_plural = "customers"
-
-            elif "product" in col:
-                entity = "Product"
-                entity_plural = "products"
-
-            elif "category" in col:
-                entity = "Category"
-                entity_plural = "categories"
-
-            elif "region" in col:
-                entity = "Region"
-                entity_plural = "regions"
-
-            elif "state" in col:
-                entity = "State"
-                entity_plural = "states"
-
-            elif "city" in col:
-                entity = "City"
-                entity_plural = "cities"
-
-            else:
-                entity = (
-                    first_col
-                    .replace("_", " ")
-                    .title()
-                )
-                entity_plural = entity.lower() + "s"
-
-            # -------------------------------------------------
-            # Friendly Metric Name
-            # -------------------------------------------------
-
-            metric = (
-                second_col
-                .replace("_", " ")
-                .lower()
-            )
-
-            currency = False
-
-            if "profit" in metric:
-
-                metric_name = "profit"
-                currency = True
-
-            elif "sale" in metric:
-
-                metric_name = "sales"
-                currency = True
-
-            elif "amount" in metric:
-
-                metric_name = "sales"
-                currency = True
-
-            elif "revenue" in metric:
-
-                metric_name = "revenue"
-                currency = True
-
-            elif "quantity" in metric:
-
-                metric_name = "quantity"
-
-            else:
-
-                metric_name = metric
-
-            # -------------------------------------------------
-            # Number Formatting
-            # -------------------------------------------------
-
-            def fmt(value):
-
-                if currency:
-                    return f"₹{value:,.2f}"
-
-                return f"{value:,.2f}"
-
-            # -------------------------------------------------
-            # Top Performer
-            # -------------------------------------------------
-
-            contribution = (
-                top_value / total * 100
-            ) if total else 0
-
-            insights.append(
-
-                f"Top {entity}: {top_name} generated "
-                f"{fmt(top_value)} in {metric_name}, "
-                f"contributing {contribution:.1f}% "
-                "of the total."
-
-            )
-
-            # -------------------------------------------------
-            # Distribution
-            # -------------------------------------------------
-
-            rows = len(df)
-
-            if rows <= 3:
-
-                insights.append(
-
-                    f"The dataset contains {rows} "
-                    f"{entity_plural}, providing "
-                    "complete coverage of the "
-                    "analyzed data."
-
+                top_index = (
+                    df[metric_col]
+                    .astype(float)
+                    .idxmax()
                 )
 
-            else:
-
-                top3 = float(
-                    df.iloc[:3][second_col].sum()
+                top_name = str(
+                    df.loc[
+                        top_index,
+                        entity_col
+                    ]
                 )
 
-                pct = (
-                    top3 / total * 100
+                top_value = float(
+                    df.loc[
+                        top_index,
+                        metric_col
+                    ]
+                )
+
+                contribution = (
+                    top_value / total * 100
                 ) if total else 0
 
-                if pct >= 70:
+                entity = self._friendly_entity(
+                    entity_col
+                )
 
-                    insights.append(
+                metric_name = (
+                    self._friendly_metric(
+                        metric_col
+                    )
+                )
 
-                        f"The top 3 {entity_plural} "
-                        f"contribute {pct:.1f}% of total "
-                        f"{metric_name}, indicating a high "
-                        "dependency on a small number "
-                        "of entities."
+                insights.append(
+                    f"Top {entity}: {top_name} "
+                    f"generated "
+                    f"{self._format(top_value, metric_col)} "
+                    f"in {metric_name}, contributing "
+                    f"{contribution:.1f}% of the total."
+                )
 
+                # Top 3
+                if len(df) >= 3:
+
+                    top3 = float(
+                        pd.to_numeric(
+                            df[metric_col],
+                            errors="coerce"
+                        )
+                        .nlargest(3)
+                        .sum()
                     )
 
-                elif pct >= 40:
+                    pct = (
+                        top3 / total * 100
+                    ) if total else 0
 
                     insights.append(
+                        f"The top 3 {entity.lower()}s "
+                        f"contribute {pct:.1f}% "
+                        f"of the analyzed total."
+                    )
 
-                        f"The top 3 {entity_plural} "
-                        f"contribute {pct:.1f}% of total "
-                        f"{metric_name}, showing moderate "
-                        "concentration."
+            # -------------------------------------------------
+            # AVERAGE
+            # -------------------------------------------------
 
+            metric_name = self._friendly_metric(
+                metric_col
+            )
+
+            insights.append(
+                f"Average {metric_name} is "
+                f"{self._format(average, metric_col)}."
+            )
+
+            # -------------------------------------------------
+            # VARIATION
+            # -------------------------------------------------
+
+            if average != 0:
+
+                cv = abs(
+                    std / average
+                )
+
+                if cv < 0.20:
+
+                    insights.append(
+                        "The analyzed values are "
+                        "relatively consistent."
+                    )
+
+                elif cv < 0.50:
+
+                    insights.append(
+                        "The analyzed values show "
+                        "moderate variation."
                     )
 
                 else:
 
                     insights.append(
-
-                        f"{metric_name.title()} is well "
-                        "distributed across the analyzed "
-                        f"{entity_plural}."
-
+                        "The analyzed values show "
+                        "significant variation."
                     )
 
             # -------------------------------------------------
-            # Average
+            # RANGE
             # -------------------------------------------------
 
-            insights.append(
-
-                f"Average {metric_name} is "
-                f"{fmt(average)}, providing "
-                "a useful performance benchmark."
-
-            )
-
-            # -------------------------------------------------
-            # Performance Variation
-            # -------------------------------------------------
-
-            cv = (
-                std / average
-            ) if average else 0
-
-            if cv < 0.20:
+            if maximum != minimum:
 
                 insights.append(
-
-                    "Performance is highly consistent "
-                    "across the analyzed entities."
-
-                )
-
-            elif cv < 0.50:
-
-                insights.append(
-
-                    "Performance shows moderate "
-                    "variation across entities."
-
-                )
-
-            else:
-
-                insights.append(
-
-                    "Performance varies significantly "
-                    "across entities, indicating "
-                    "uneven results."
-
-                )
-
-            # -------------------------------------------------
-            # Business Interpretation
-            # -------------------------------------------------
-
-            if contribution >= 50:
-
-                insights.append(
-
-                    f"Business performance is heavily "
-                    f"dependent on a small number of "
-                    f"{entity_plural}, representing "
-                    "a concentration risk."
-
-                )
-
-            elif contribution >= 30:
-
-                insights.append(
-
-                    f"The leading {entity.lower()} "
-                    "contributes significantly while "
-                    "the remaining entities continue "
-                    "to provide healthy diversification."
-
-                )
-
-            else:
-
-                insights.append(
-
-                    "Overall performance appears well "
-                    "balanced with no excessive "
-                    "dependence on a single entity."
-
+                    f"The observed range is "
+                    f"{self._format(minimum, metric_col)} "
+                    f"to "
+                    f"{self._format(maximum, metric_col)}."
                 )
 
             logger.info(
@@ -287,8 +236,8 @@ class InsightAgent:
             )
 
             return "\n\n".join(
-                f"• {i}"
-                for i in insights
+                f"• {item}"
+                for item in insights
             )
 
         except Exception as e:
@@ -297,4 +246,136 @@ class InsightAgent:
                 f"Insight generation failed: {e}"
             )
 
-            return "Analysis completed successfully."
+            return (
+                "The analysis completed, but "
+                "detailed insights could not "
+                "be generated for this result."
+            )
+
+    # -----------------------------------------------------
+    # METRIC
+    # -----------------------------------------------------
+
+    @staticmethod
+    def _choose_metric(
+        df,
+        numeric_columns
+    ):
+
+        preferred = [
+            "total_profit",
+            "profit",
+            "total_sales",
+            "sales",
+            "revenue",
+            "total_revenue",
+            "total_amount",
+            "amount",
+            "total_count",
+            "count",
+        ]
+
+        for preferred_name in preferred:
+
+            for col in numeric_columns:
+
+                if str(col).lower() == preferred_name:
+                    return col
+
+        return numeric_columns[-1]
+
+    # -----------------------------------------------------
+    # ENTITY
+    # -----------------------------------------------------
+
+    @staticmethod
+    def _find_entity_column(
+        df,
+        metric_col
+    ):
+
+        candidates = [
+            col
+            for col in df.columns
+            if col != metric_col
+            and not pd.api.types.is_numeric_dtype(
+                df[col]
+            )
+        ]
+
+        if candidates:
+            return candidates[0]
+
+        return None
+
+    # -----------------------------------------------------
+    # FRIENDLY NAMES
+    # -----------------------------------------------------
+
+    @staticmethod
+    def _friendly_entity(
+        column
+    ):
+
+        col = str(column).lower()
+
+        mapping = {
+            "patientid": "Patient",
+            "patient_id": "Patient",
+            "customer_name": "Customer",
+            "customer_id": "Customer",
+            "product_name": "Product",
+            "region": "Region",
+            "department": "Department",
+            "diagnosis": "Diagnosis",
+            "hospital": "Hospital",
+            "hospital_code": "Hospital",
+            "transaction_id": "Transaction",
+            "account_id": "Account",
+        }
+
+        if col in mapping:
+            return mapping[col]
+
+        return (
+            str(column)
+            .replace("_", " ")
+            .title()
+        )
+
+    @staticmethod
+    def _friendly_metric(
+        column
+    ):
+
+        return (
+            str(column)
+            .replace("total_", "")
+            .replace("_", " ")
+            .lower()
+        )
+
+    @staticmethod
+    def _format(
+        value,
+        column
+    ):
+
+        name = str(column).lower()
+
+        if any(
+            word in name
+            for word in [
+                "sales",
+                "revenue",
+                "profit",
+                "amount",
+                "cost",
+                "deposit",
+                "billing",
+            ]
+        ):
+
+            return f"₹{value:,.2f}"
+
+        return f"{value:,.2f}"

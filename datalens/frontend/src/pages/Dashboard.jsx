@@ -404,197 +404,56 @@ export default function Dashboard({ darkMode, setDarkMode }) {
                       : "bg-white shadow-sm border border-gray-200"
                   }`}
                 >
+
+
+                  
 {/* KPI CARDS */}
 
-{
-  response?.table?.rows?.length > 0 && (() => {
-
-    const rowValues =
-      response.table.rows.map((row) =>
-
-        Array.isArray(row)
-          ? row
-          : Object.values(row)
-      );
-
-    const headers =
-      response.table.headers || [];
-
-    /* ───────────────────────────── */
-    /* FIND NUMERIC COLUMN */
-    /* ───────────────────────────── */
-
-    const numericColumnIndex =
-      rowValues[0]?.findIndex(
-        (val) =>
-          typeof val === "number" ||
-          !isNaN(Number(val))
-      ) ?? 1;
-
-    /* ───────────────────────────── */
-    /* FIND LABEL COLUMN */
-    /* ───────────────────────────── */
-
-    const labelColumnIndex =
-      numericColumnIndex === 0
-        ? 1
-        : 0;
-
-    /* ───────────────────────────── */
-    /* EXTRACT VALUES */
-    /* ───────────────────────────── */
-
-    const numericValues =
-      rowValues.map(
-        (row) =>
-          Number(
-            row[numericColumnIndex]
-          ) || 0
-      );
-
-    const totalValue =
-      numericValues.reduce(
-        (sum, val) => sum + val,
-        0
-      );
-
-    const highestValue =
-      Math.max(...numericValues);
-
-    const averageValue =
-      numericValues.length > 0
-        ? totalValue /
-          numericValues.length
-        : 0;
-
-    const topLabel =
-      rowValues?.[0]?.[
-        labelColumnIndex
-      ] || "N/A";
-
-    /* ───────────────────────────── */
-    /* KPI LABELS */
-    /* ───────────────────────────── */
-
-    const metricLabel =
-      headers[numericColumnIndex] ||
-      "Value";
-
-    const categoryLabel =
-      headers[labelColumnIndex] ||
-      "Category";
-
-    return (
-
-      <div className="
-        grid
-        grid-cols-1
-        md:grid-cols-2
-        xl:grid-cols-4
-        gap-5
-        mb-6
-      ">
-
-        {/* CARD 1 */}
-
-        <div className="
+{response?.stats?.length > 0 && (
+  <div
+    className="
+      grid
+      grid-cols-1
+      md:grid-cols-2
+      xl:grid-cols-4
+      gap-5
+      mb-6
+    "
+  >
+    {response.stats.map((kpi, index) => (
+      <div
+        key={index}
+        className="
           bg-[#111827]
           border border-white/10
           rounded-3xl
           p-6
-        ">
+        "
+      >
+        <p className="text-gray-400 text-sm">
+          {kpi.label}
+        </p>
 
-          <p className="text-gray-400 text-sm">
-             {response?.stats?.[0]?.label || `Total ${metricLabel}`}
-          </p>
-
-          <h2 className="
+        <h2
+          className={`
             text-3xl
             font-bold
-            text-white
             mt-2
-          ">
-            {response?.stats?.[0]?.value?.toLocaleString?.() || totalValue.toLocaleString()}
-          </h2>
-
-        </div>
-
-        {/* CARD 2 */}
-
-        <div className="
-          bg-[#111827]
-          border border-white/10
-          rounded-3xl
-          p-6
-        ">
-
-          <p className="text-gray-400 text-sm">
-            {response?.stats?.[1]?.label || `Highest ${metricLabel}`}
-          </p>
-
-          <h2 className="
-            text-3xl
-            font-bold
-            text-white
-            mt-2
-          ">
-            {response?.stats?.[1]?.value?.toLocaleString?.() || highestValue.toLocaleString()}
-          </h2>
-
-        </div>
-
-        {/* CARD 3 */}
-
-        <div className="
-          bg-[#111827]
-          border border-white/10
-          rounded-3xl
-          p-6
-        ">
-
-          <p className="text-gray-400 text-sm">
-            {response?.stats?.[2]?.label || `Top ${categoryLabel}`}
-          </p>
-
-          <h2 className="
-            text-xl
-            font-bold
-            text-white
-            mt-2
-          ">
-            {String(response?.stats?.[2]?.value || topLabel)}
-          </h2>
-
-        </div>
-
-        {/* CARD 4 */}
-
-        <div className="
-          bg-[#111827]
-          border border-white/10
-          rounded-3xl
-          p-6
-        ">
-
-          <p className="text-gray-400 text-sm">
-            {response?.stats?.[3]?.label || `Average ${metricLabel}`}
-          </p>
-
-          <h2 className="
-            text-xl
-            font-bold
-            text-green-400
-            mt-2
-          ">
-            {Number(response?.stats?.[3]?.value || averageValue).toFixed(0)}
-          </h2>
-
-        </div>
-
+            ${
+              index === response.stats.length - 1
+                ? "text-green-400"
+                : "text-white"
+            }
+          `}
+        >
+          {typeof kpi.value === "number"
+            ? kpi.value.toLocaleString()
+            : String(kpi.value)}
+        </h2>
       </div>
-    );
-  })()
-}
+    ))}
+  </div>
+)}
 
                   <h2 className="text-2xl font-bold mb-4">AI Summary</h2>
                   <div className="text-gray-300 whitespace-pre-line">

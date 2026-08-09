@@ -18,6 +18,7 @@ from agents.kpi_agent import KPIAgent
 from agents.coordinator_agent import CoordinatorAgent
 from agents.anomaly_agent import AnomalyAgent
 from agents.root_cause_agent import RootCauseAgent
+from agents.value_mapper import ValueMapper
 
 from schemas import (
     QueryRequest,
@@ -30,6 +31,7 @@ from utils.logger import setup_logger
 from utils.pii import mask_pii
 
 from config import settings
+
 
 logger = setup_logger(__name__)
 
@@ -45,40 +47,58 @@ class AnalyticsPipeline:
         self.sql_gen = SQLGeneratorAgent()
 
         self.executor = QueryExecutor()
-        
+
         self.schema_agent = SchemaAgent()
-        
+
         self.store = DatasetStore()
-        
+
         self.chart_agent = ChartAgent()
-        
+
         self.insight_agent = InsightAgent()
-        
+
         self.recommendation_agent = RecommendationAgent()
-        
+
         self.kpi_agent = KPIAgent()
-        
+
         self.coordinator_agent = CoordinatorAgent()
-        
+
         self.anomaly_agent = AnomalyAgent()
-        
+
         self.root_cause_agent = RootCauseAgent()
 
-    async def run(self, request: QueryRequest) -> QueryResponse:
+        # Display-only categorical value mapper
+        self.value_mapper = ValueMapper()
+
+    # =========================================================
+    # MAIN PIPELINE
+    # =========================================================
+
+    async def run(
+        self,
+        request: QueryRequest
+    ) -> QueryResponse:
 
         t_start = time.perf_counter()
 
         question = request.question
-        workflow = self.coordinator_agent.decide(
-    question
-)
 
-        # ── PII Masking ─────────────────────────────
+        workflow = self.coordinator_agent.decide(
+            question
+        )
+
+        # =====================================================
+        # PII MASKING
+        # =====================================================
 
         if settings.pii_masking:
-            question = mask_pii(question)
 
-        # ── Cache Check ────────────────────────────
+            question = mask_pii(
+                question
+            )
+
+        # =====================================================
+        # CACHE CHECK
+        # =====================================================
 
         if settings.query_cache_enabled:
 
@@ -97,7 +117,9 @@ class AnalyticsPipeline:
 
         trace = AgentTrace()
 
-        # ── Schema Agent ───────────────────────────
+        # =====================================================
+        # SCHEMA AGENT
+        # =====================================================
 
         schema = {}
         meta = None
@@ -118,7 +140,10 @@ class AnalyticsPipeline:
 
                 schema = (
                     self.schema_agent
-                    .analyze(columns,meta["df"])
+                    .analyze(
+                        columns,
+                        meta["df"]
+                    )
                 )
 
                 logger.info(
@@ -130,21 +155,28 @@ class AnalyticsPipeline:
             logger.warning(
                 f"Schema detection failed: {e}"
             )
-        
-        
-        
-        
-                # ── Schema-only response ─────────────────────
 
-        if workflow.get("schema_only"):
+        # =====================================================
+        # SCHEMA-ONLY RESPONSE
+        # =====================================================
+
+        if workflow.get(
+            "schema_only"
+        ):
 
             trace.total_ms = int(
-                (time.perf_counter() - t_start) * 1000
+                (
+                    time.perf_counter()
+                    - t_start
+                ) * 1000
             )
 
             schema_rows = []
 
-            if meta and meta.get("df") is not None:
+            if (
+                meta
+                and meta.get("df") is not None
+            ):
 
                 dataset_df = meta["df"]
 
@@ -157,32 +189,38 @@ class AnalyticsPipeline:
                     if col == schema.get(
                         "patient_column"
                     ):
+
                         role = "Patient identifier"
 
                     elif col == schema.get(
                         "date_column"
                     ):
+
                         role = "Date / time"
 
                     elif col in schema.get(
                         "identifier_columns",
                         []
                     ):
+
                         role = "Identifier"
 
                     elif col in schema.get(
                         "metric_columns",
                         []
                     ):
+
                         role = "Numeric metric"
 
                     elif col in schema.get(
                         "category_columns",
                         []
                     ):
+
                         role = "Category / dimension"
 
                     else:
+
                         role = "Other"
 
                     schema_rows.append({
@@ -192,9 +230,12 @@ class AnalyticsPipeline:
                     })
 
             answer_lines = [
+
                 f"Dataset domain: "
                 f"{schema.get('domain', 'general')}",
+
                 "",
+
                 "Detected columns:"
             ]
 
@@ -207,58 +248,79 @@ class AnalyticsPipeline:
                 )
 
             schema_table = {
+
                 "headers": [
                     "Column",
                     "Data Type",
                     "Role"
                 ],
+
                 "rows": schema_rows,
+
                 "total_rows": len(
                     schema_rows
                 )
             }
 
             response = QueryResponse(
+
                 question=request.question,
+
                 answer="\n".join(
                     answer_lines
                 ),
+
                 sql=None,
+
                 chart_title=None,
+
                 chart_data=None,
+
                 stats=[],
+
                 table=schema_table,
+
                 agent_trace=trace,
+
                 dataset_id=str(
                     request.dataset_id
                 ),
+
                 error=None,
             )
 
             return response
-        
 
-        # ── Stage 1: Parse Intent ──────────────────
+        # =====================================================
+        # STAGE 1 — PARSE INTENT
+        # =====================================================
 
         t1 = time.perf_counter()
 
         try:
 
-            parsed = await self.parser.parse(question,schema)
+            parsed = await self.parser.parse(
+                question,
+                schema
+            )
 
         except Exception as e:
 
             logger.warning(
-                f"Parser failed: {e}, using fallback parser"
+                f"Parser failed: {e}, "
+                "using fallback parser"
             )
 
-            # ── SCHEMA-AWARE FALLBACK ─────────
-            # Use the actual detected column names instead of
-            # hardcoded guesses like "total_amount", which may
-            # not exist in the uploaded dataset.
+            # -------------------------------------------------
+            # SCHEMA-AWARE FALLBACK
+            # -------------------------------------------------
 
             fallback_metric = (
-                schema.get("revenue_column")
+
+                schema.get(
+                    "revenue_column"
+                )
+
                 or (
                     schema.get(
                         "metric_columns",
@@ -268,21 +330,29 @@ class AnalyticsPipeline:
             )
 
             fallback_dimension = (
+
                 schema.get(
                     "category_columns",
                     [None]
                 )[0]
-                or schema.get("entity_column")
+
+                or schema.get(
+                    "entity_column"
+                )
             )
 
             parsed = {
+
                 "intent": "aggregate",
 
                 "metric": fallback_metric,
 
                 "dimensions": (
+
                     [fallback_dimension]
+
                     if fallback_dimension
+
                     else []
                 ),
 
@@ -300,10 +370,15 @@ class AnalyticsPipeline:
             )
 
         trace.parser_ms = int(
-            (time.perf_counter() - t1) * 1000
+            (
+                time.perf_counter()
+                - t1
+            ) * 1000
         )
 
-        # ── Stage 2: Generate SQL ──────────────────
+        # =====================================================
+        # STAGE 2 — GENERATE SQL
+        # =====================================================
 
         t2 = time.perf_counter()
 
@@ -325,10 +400,15 @@ class AnalyticsPipeline:
             )
 
         trace.sql_gen_ms = int(
-            (time.perf_counter() - t2) * 1000
+            (
+                time.perf_counter()
+                - t2
+            ) * 1000
         )
 
-        # ── Stage 3: Execute SQL ───────────────────
+        # =====================================================
+        # STAGE 3 — EXECUTE SQL
+        # =====================================================
 
         t3 = time.perf_counter()
 
@@ -354,26 +434,78 @@ class AnalyticsPipeline:
                 exec_error = str(e)
 
         trace.executor_ms = int(
-            (time.perf_counter() - t3) * 1000
+            (
+                time.perf_counter()
+                - t3
+            ) * 1000
         )
 
+        # =====================================================
+        # TABLE + CHART PROCESSING
+        # =====================================================
+
         trace.viz_ms = 0
-
-
-        # ── Table + Chart Processing ──────────────
 
         table_data = None
 
         chart_data = None
 
-        if df is not None and not df.empty:
+        # Original SQL result remains untouched
+        display_df = df
+
+        if (
+            df is not None
+            and not df.empty
+        ):
 
             try:
 
+                # -------------------------------------------------
+                # DISPLAY-ONLY VALUE MAPPING
+                # -------------------------------------------------
+                #
+                # df:
+                #   Original SQL result.
+                #
+                # display_df:
+                #   UI-friendly result.
+                #
+                # SQL/KPI calculations continue using df.
+                # -------------------------------------------------
+
+                try:
+
+                    display_df = (
+                        self.value_mapper.map_result(
+                            df
+                        )
+                    )
+
+                    logger.info(
+                        "Value Mapper applied "
+                        "to query result"
+                    )
+
+                except Exception as e:
+
+                    logger.warning(
+                        f"Value mapping failed: {e}"
+                    )
+
+                    display_df = df
+
+                # -------------------------------------------------
+                # JSON-SAFE TABLE ROWS
+                # -------------------------------------------------
+
                 safe_rows = []
 
-                records = df.fillna("").to_dict(
-                    orient="records"
+                records = (
+                    display_df
+                    .fillna("")
+                    .to_dict(
+                        orient="records"
+                    )
                 )
 
                 for row in records:
@@ -382,43 +514,63 @@ class AnalyticsPipeline:
 
                     for key, value in row.items():
 
-                        if isinstance(value, np.integer):
+                        if isinstance(
+                            value,
+                            np.integer
+                        ):
 
-                            clean_row[key] = int(value)
+                            clean_row[key] = int(
+                                value
+                            )
 
-                        elif isinstance(value, np.floating):
+                        elif isinstance(
+                            value,
+                            np.floating
+                        ):
 
-                            clean_row[key] = float(value)
+                            clean_row[key] = float(
+                                value
+                            )
 
                         else:
 
-                            clean_row[key] = str(value)
+                            clean_row[key] = str(
+                                value
+                            )
 
-                    safe_rows.append(clean_row)
+                    safe_rows.append(
+                        clean_row
+                    )
 
-                # ── Table Format ──────────────────
+                # -------------------------------------------------
+                # TABLE
+                # -------------------------------------------------
 
                 table_data = {
 
                     "headers": [
                         str(col)
-                        for col in df.columns
+                        for col in display_df.columns
                     ],
 
                     "rows": safe_rows,
 
-                    "total_rows": len(safe_rows)
+                    "total_rows": len(
+                        safe_rows
+                    )
                 }
 
-                # ── Chart Agent ──────────────────
+                # -------------------------------------------------
+                # CHART
+                # -------------------------------------------------
 
-                chart_data = None
-
-                if workflow["run_chart"]:
+                if workflow.get(
+                    "run_chart"
+                ):
 
                     chart_data = (
                         self.chart_agent.generate(
-                            df,
+                            display_df,
                             question
                         )
                     )
@@ -429,109 +581,191 @@ class AnalyticsPipeline:
                     f"Table/chart conversion failed: {e}"
                 )
 
-        # ── Insight Agent ───────────────────────
+                table_data = None
+
+                chart_data = None
+
+        # =====================================================
+        # INSIGHT AGENT
+        # =====================================================
 
         answer_text = (
+
             self.insight_agent.generate(
                 df,
                 question
             )
+
             if (
                 df is not None
-                and workflow["run_insights"]
+                and workflow.get(
+                    "run_insights"
+                )
             )
+
             else "Analysis completed successfully."
         )
 
-        # ── KPI Agent ───────────────────────────
+        # =====================================================
+        # KPI AGENT
+        # =====================================================
+
+        # IMPORTANT:
+        # Use ORIGINAL df.
+        #
+        # Value mapping must not affect KPI calculations.
 
         kpis = (
-            self.kpi_agent.generate(df)
+
+            self.kpi_agent.generate(
+                df=df,
+                parsed=parsed
+            )
+
             if (
                 df is not None
-                and workflow["run_kpis"]
+                and workflow.get(
+                    "run_kpis"
+                )
             )
+
             else []
         )
 
-        # ── Anomaly Agent ───────────────────────
+        # =====================================================
+        # ANOMALY AGENT
+        # =====================================================
 
         anomalies = (
-            self.anomaly_agent.detect(df)
+
+            self.anomaly_agent.detect(
+                df
+            )
+
             if (
                 df is not None
-                and workflow["run_anomalies"]
+                and workflow.get(
+                    "run_anomalies"
+                )
             )
+
             else []
         )
 
-        # ── Root Cause Agent ────────────────────
+        # =====================================================
+        # ROOT CAUSE AGENT
+        # =====================================================
 
         root_causes = (
-            self.root_cause_agent.generate(df)
+
+            self.root_cause_agent.generate(
+                df
+            )
+
             if (
                 df is not None
-                and workflow["run_root_cause"]
+                and workflow.get(
+                    "run_root_cause"
+                )
             )
+
             else []
         )
 
-        # ── Recommendation Agent ────────────────
+        # =====================================================
+        # RECOMMENDATION AGENT
+        # =====================================================
 
         recommendations = (
+
             self.recommendation_agent.generate(
+
                 df=df,
+
                 question=question,
+
                 insights=answer_text,
+
                 root_cause=root_causes,
+
                 anomalies=anomalies
             )
+
             if (
                 df is not None
-                and workflow["run_recommendations"]
+                and workflow.get(
+                    "run_recommendations"
+                )
             )
+
             else []
         )
 
-        # ── Final Response ─────────────────────────
+        # =====================================================
+        # FINAL RESPONSE
+        # =====================================================
 
         response = QueryResponse(
 
             question=request.question,
 
             answer=(
+
                 answer_text
+
                 + (
+
                     "\n\n⚠ Anomalies Detected:\n"
+
                     + "\n".join(
-                        f"• {a['entity']} ({a['value']:,.2f}) "
+
+                        f"• {a['entity']} "
+                        f"({a['value']:,.2f}) "
                         f"[Z={a['z_score']}]"
+
                         for a in anomalies
                     )
+
                     if anomalies
+
                     else ""
                 )
-                
+
                 + (
+
                     "\n\n📌 Root Cause Analysis:\n"
+
                     + "\n".join(
+
                         f"• {c}"
+
                         for c in root_causes
                     )
+
                     if root_causes
-                     else ""
+
+                    else ""
                 )
-                    
+
                 + "\n\nRecommendations:\n"
+
                 + "\n".join(
+
                     f"• {r}"
+
                     for r in recommendations
                 )
             ),
 
-            sql=str(sql) if sql else None,
+            sql=(
+                str(sql)
+                if sql
+                else None
+            ),
 
-            chart_title="Analytics Visualization",
+            chart_title=(
+                "Analytics Visualization"
+            ),
 
             chart_data=chart_data,
 
@@ -541,11 +775,16 @@ class AnalyticsPipeline:
 
             agent_trace=trace,
 
-            dataset_id=str(request.dataset_id),
+            dataset_id=str(
+                request.dataset_id
+            ),
 
             error=exec_error,
         )
-        # ── Cache Store ────────────────────────────
+
+        # =====================================================
+        # CACHE STORE
+        # =====================================================
 
         if (
             settings.query_cache_enabled
@@ -558,14 +797,20 @@ class AnalyticsPipeline:
                 response
             )
 
-        # ── FINAL PIPELINE TIMING ────────────────
+        # =====================================================
+        # FINAL PIPELINE TIMING
+        # =====================================================
 
         trace.total_ms = int(
-            (time.perf_counter() - t_start) * 1000
+            (
+                time.perf_counter()
+                - t_start
+            ) * 1000
         )
 
         logger.info(
-            f"Pipeline complete in {trace.total_ms}ms"
+            f"Pipeline complete in "
+            f"{trace.total_ms}ms"
         )
 
         return response

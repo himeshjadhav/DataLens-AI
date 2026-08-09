@@ -18,6 +18,7 @@ Includes:
 
 import json
 import re
+import pandas as pd
 
 from utils.logger import setup_logger
 from utils.dataset_store import DatasetStore
@@ -375,33 +376,28 @@ class SQLGeneratorAgent:
         column: str,
         value
     ):
-
         """
         Resolve a natural-language filter value.
 
         Resolution order:
+        1. Lists / tuples are resolved recursively
+        2. Numeric and boolean values are preserved
+        3. Exact value lookup from the loaded dataset
+        4. Known healthcare encoded value mapping
+        5. Original value is returned
 
-        1. Exact value already present in dataset
-        2. DatasetStore resolver
-        3. Known healthcare encoded value
-        4. Original value
-
-        Returning the original value is intentional for
-        normal string columns.
+        This implementation intentionally does not depend on
+        DatasetStore.resolve_categorical_value().
         """
 
         if value is None:
             return None
 
         # -------------------------------------------------
-        # Lists
+        # LIST / TUPLE
         # -------------------------------------------------
 
-        if isinstance(
-            value,
-            (list, tuple)
-        ):
-
+        if isinstance(value, (list, tuple)):
             return [
                 self._resolve_filter_value(
                     dataset_id,
@@ -412,36 +408,82 @@ class SQLGeneratorAgent:
             ]
 
         # -------------------------------------------------
-        # Try DatasetStore
+        # BOOLEAN
+        # -------------------------------------------------
+
+        if isinstance(value, bool):
+            return value
+
+        # -------------------------------------------------
+        # NUMERIC
+        # -------------------------------------------------
+
+        if isinstance(value, (int, float)):
+            return value
+
+        value_str = str(value).strip()
+
+        if not value_str:
+            return value
+
+        # -------------------------------------------------
+        # DATASET-AWARE RESOLUTION
         # -------------------------------------------------
 
         try:
+            meta = store.get_meta(dataset_id)
 
-            resolved = (
-                store.resolve_categorical_value(
-                    dataset_id,
-                    column,
-                    value
-                )
-            )
+            if meta:
+                df = meta.get("df")
 
-            if resolved is not None:
+                if df is not None and column in df.columns:
 
-                logger.info(
-                    f"Dataset value resolved: "
-                    f"{column}={value} -> {resolved}"
-                )
+                    series = df[column]
 
-                return resolved
+                    # -----------------------------------------
+                    # Numeric physical column
+                    # -----------------------------------------
+
+                    if pd.api.types.is_numeric_dtype(series):
+
+                        numeric_value = pd.to_numeric(
+                            value_str,
+                            errors="coerce"
+                        )
+
+                        if pd.notna(numeric_value):
+                            return numeric_value
+
+                    # -----------------------------------------
+                    # Categorical / string column
+                    # -----------------------------------------
+
+                    else:
+
+                        value_lower = value_str.lower()
+
+                        for actual_value in series.dropna().unique():
+
+                            if (
+                                str(actual_value).strip().lower()
+                                == value_lower
+                            ):
+
+                                logger.info(
+                                    f"Dataset value resolved: "
+                                    f"{column}={value} -> {actual_value}"
+                                )
+
+                                return actual_value
 
         except Exception as e:
 
             logger.debug(
-                f"Dataset value resolution skipped: {e}"
+                f"Dataset value lookup skipped: {e}"
             )
 
         # -------------------------------------------------
-        # Healthcare encoded values
+        # HEALTHCARE ENCODED VALUES
         # -------------------------------------------------
 
         healthcare_value = (
@@ -461,7 +503,7 @@ class SQLGeneratorAgent:
             return healthcare_value
 
         # -------------------------------------------------
-        # Return original
+        # ORIGINAL VALUE
         # -------------------------------------------------
 
         return value

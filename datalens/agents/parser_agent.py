@@ -223,9 +223,34 @@ Rules:
     aggregation = count
     dimensions = ["severity_of_illness"]
 
-17. PRESERVE ALL FILTERS.
+17. "patients by hospital type":
+    metric = patient_column
+    aggregation = count
+    dimensions = ["hospital_type_code"]
 
-18. For example:
+18. "patients in each hospital type":
+    metric = patient_column
+    aggregation = count
+    dimensions = ["hospital_type_code"]
+
+19. "hospital type" is different from "hospital".
+
+20. If the user asks for "hospital type", use hospital_type_code
+    or the matching hospital type category column.
+
+21. If the user asks for "hospital", use hospital_column.
+
+22. Never replace "hospital type" with "hospital".
+
+23. Only include dimensions explicitly requested or clearly implied
+    by the question.
+
+24. Do not add extra dimensions merely because one word overlaps
+    with another dimension.
+
+25. PRESERVE ALL FILTERS.
+
+26. For example:
     "patients with severe illness"
 
     must contain:
@@ -236,16 +261,16 @@ Rules:
         "value": "severe"
     }}
 
-19. "emergency admissions" must preserve:
+27. "emergency admissions" must preserve:
     type_of_admission = emergency
 
-20. Do not remove filters during normalization.
+28. Do not remove filters during normalization.
 
-21. Return JSON only.
+29. Return JSON only.
 
-22. Do not return markdown.
+30. Do not return markdown.
 
-23. Do not return explanations.
+31. Do not return explanations.
 """
 
     # =========================================================
@@ -258,6 +283,7 @@ Rules:
     ) -> dict:
 
         if response is None:
+
             raise ValueError(
                 "LLM returned None"
             )
@@ -267,6 +293,7 @@ Rules:
         ).strip()
 
         if not text:
+
             raise ValueError(
                 "LLM returned empty response"
             )
@@ -315,6 +342,7 @@ Rules:
                 parsed,
                 dict
             ):
+
                 return parsed
 
         except json.JSONDecodeError:
@@ -350,6 +378,7 @@ Rules:
             if escaped:
 
                 escaped = False
+
                 continue
 
             if (
@@ -358,14 +387,17 @@ Rules:
             ):
 
                 escaped = True
+
                 continue
 
             if char == '"':
 
                 in_string = not in_string
+
                 continue
 
             if in_string:
+
                 continue
 
             if char == "{":
@@ -379,6 +411,7 @@ Rules:
                 if depth == 0:
 
                     end = i
+
                     break
 
         if end == -1:
@@ -535,7 +568,6 @@ Rules:
         )
 
         # -----------------------------------------------------
-        # IMPORTANT:
         # RESOLVE LLM METRIC FIRST
         # -----------------------------------------------------
 
@@ -678,16 +710,6 @@ Rules:
         # METRIC FALLBACK
         # =====================================================
 
-        # CRITICAL:
-        #
-        # Only determine metric from the question if
-        # the LLM did NOT return a valid metric.
-        #
-        # This fixes:
-        #
-        # admission_deposit -> age
-        # patientid -> age
-        #
         if not self._is_valid_column(
             parsed["metric"],
             schema
@@ -1383,7 +1405,40 @@ Rules:
         schema: dict
     ):
 
-        # Department
+        # =====================================================
+        # HOSPITAL TYPE
+        # IMPORTANT:
+        # Must be checked BEFORE generic "hospital".
+        # =====================================================
+
+        hospital_type_column = self._find_metric(
+            schema.get(
+                "category_columns",
+                []
+            ),
+            [
+                "hospital_type_code",
+                "hospital_type",
+                "type_of_hospital"
+            ]
+        )
+
+        if (
+            hospital_type_column
+            and (
+                "hospital type" in q
+                or "hospital types" in q
+                or "type of hospital" in q
+                or "types of hospital" in q
+            )
+        ):
+
+            return hospital_type_column
+
+        # =====================================================
+        # DEPARTMENT
+        # =====================================================
+
         if (
             "department" in q
             and schema.get(
@@ -1395,7 +1450,10 @@ Rules:
                 "department_column"
             ]
 
-        # Admission type
+        # =====================================================
+        # ADMISSION TYPE
+        # =====================================================
+
         if self._has_any(
             q,
             [
@@ -1416,7 +1474,10 @@ Rules:
                 ]
             )
 
-        # Severity
+        # =====================================================
+        # SEVERITY
+        # =====================================================
+
         if self._has_any(
             q,
             [
@@ -1436,7 +1497,10 @@ Rules:
                 ]
             )
 
-        # Ward
+        # =====================================================
+        # WARD
+        # =====================================================
+
         if "ward" in q:
 
             return self._find_metric(
@@ -1451,7 +1515,10 @@ Rules:
                 ]
             )
 
-        # Diagnosis
+        # =====================================================
+        # DIAGNOSIS
+        # =====================================================
+
         if (
             "diagnosis" in q
             and schema.get(
@@ -1463,7 +1530,10 @@ Rules:
                 "diagnosis_column"
             ]
 
-        # Region
+        # =====================================================
+        # REGION
+        # =====================================================
+
         if (
             "region" in q
             and schema.get(
@@ -1475,24 +1545,35 @@ Rules:
                 "region_column"
             ]
 
-        # Hospital
+        # =====================================================
+        # HOSPITAL
+        # IMPORTANT:
+        # Do NOT trigger for:
+        # - hospital type
+        # - type of hospital
+        # - hospital stay
+        # - length of stay
+        # =====================================================
+
         if (
             "hospital" in q
             and schema.get(
                 "hospital_column"
             )
+            and "hospital type" not in q
+            and "type of hospital" not in q
+            and "hospital stay" not in q
+            and "length of stay" not in q
         ):
 
-            if (
-                "hospital stay" not in q
-                and "length of stay" not in q
-            ):
+            return schema[
+                "hospital_column"
+            ]
 
-                return schema[
-                    "hospital_column"
-                ]
+        # =====================================================
+        # CUSTOMER
+        # =====================================================
 
-        # Customer
         if (
             "customer" in q
             and schema.get(
@@ -1504,7 +1585,10 @@ Rules:
                 "customer_column"
             ]
 
-        # Product
+        # =====================================================
+        # PRODUCT
+        # =====================================================
+
         if (
             "product" in q
             and schema.get(
@@ -1857,6 +1941,10 @@ Rules:
 
         return None
 
+    # =========================================================
+    # NORMALIZE AGGREGATION
+    # =========================================================
+
     @staticmethod
     def _normalize_aggregation(
         value
@@ -2035,6 +2123,7 @@ Rules:
         ):
 
             intent = "trend"
+
             order_by = None
 
             date_column = (
@@ -2068,6 +2157,7 @@ Rules:
         ):
 
             intent = "distribution"
+
             order_by = None
 
         # -----------------------------------------------------
@@ -2082,6 +2172,7 @@ Rules:
         ):
 
             intent = "compare"
+
             order_by = None
 
         # -----------------------------------------------------
@@ -2094,11 +2185,13 @@ Rules:
         ):
 
             intent = "count"
+
             order_by = None
 
         else:
 
             intent = "aggregate"
+
             order_by = None
 
         result = {

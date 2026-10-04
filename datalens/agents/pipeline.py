@@ -702,49 +702,41 @@ class AnalyticsPipeline:
             question=request.question,
 
             answer=(
-
                 answer_text
 
                 + (
-
                     "\n\n⚠ Anomalies Detected:\n"
-
                     + "\n".join(
-
-                        f"• {a['entity']} "
-                        f"({a['value']:,.2f}) "
-                        f"[Z={a['z_score']}]"
-
+                        (
+                            f"• {a['entity']} "
+                            f"({a['value']:,.2f})\n"
+                            f"  Metric: {a.get('metric', 'N/A')}\n"
+                            f"  Direction: {a.get('direction', 'N/A')}\n"
+                            f"  Severity: {a.get('severity', 'N/A')}\n"
+                            f"  Z-score: {a.get('z_score', 'N/A')}\n"
+                            f"  Deviation: "
+                            f"{a.get('deviation_pct', 0):.1f}%\n"
+                            f"  → {a.get('explanation', 'Anomalous value detected.')}"
+                        )
                         for a in anomalies
                     )
-
                     if anomalies
-
                     else ""
                 )
 
                 + (
-
                     "\n\n📌 Root Cause Analysis:\n"
-
                     + "\n".join(
-
                         f"• {c}"
-
                         for c in root_causes
                     )
-
                     if root_causes
-
                     else ""
                 )
 
                 + "\n\nRecommendations:\n"
-
                 + "\n".join(
-
                     f"• {r}"
-
                     for r in recommendations
                 )
             ),

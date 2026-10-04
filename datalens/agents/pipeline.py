@@ -656,19 +656,21 @@ class AnalyticsPipeline:
         # ROOT CAUSE AGENT
         # =====================================================
 
+        source_df = (
+            meta.get("df")
+            if meta is not None
+            else None
+        )
+
         root_causes = (
-
             self.root_cause_agent.generate(
-                df
+                df=df,
+                source_df=source_df
             )
-
             if (
                 df is not None
-                and workflow.get(
-                    "run_root_cause"
-                )
+                and workflow.get("run_root_cause")
             )
-
             else []
         )
 
@@ -677,27 +679,17 @@ class AnalyticsPipeline:
         # =====================================================
 
         recommendations = (
-
             self.recommendation_agent.generate(
-
                 df=df,
-
                 question=question,
-
                 insights=answer_text,
-
                 root_cause=root_causes,
-
                 anomalies=anomalies
             )
-
             if (
                 df is not None
-                and workflow.get(
-                    "run_recommendations"
-                )
+                and workflow.get("run_recommendations")
             )
-
             else []
         )
 

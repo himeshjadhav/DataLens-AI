@@ -25,6 +25,149 @@ class KPIAgent:
         try:
 
             # =================================================
+            # QUERY-AWARE BINARY RATE
+            # =================================================
+            #
+            # Top/bottom rate queries intentionally return only the
+            # selected group. Do not calculate "average" or
+            # "contribution" from that single row.
+            # =================================================
+
+            if parsed.get("semantic_operation") == "binary_rate":
+
+                rate_col = "attrition_rate"
+                if rate_col not in df.columns:
+                    rate_candidates = [
+                        c for c in df.columns
+                        if "rate" in str(c).lower()
+                    ]
+                    rate_col = (
+                        rate_candidates[0]
+                        if rate_candidates
+                        else None
+                    )
+
+                if rate_col is not None:
+                    rate_values = pd.to_numeric(
+                        df[rate_col],
+                        errors="coerce"
+                    )
+
+                    dimension_col = next(
+                        (
+                            d for d in (parsed.get("dimensions") or [])
+                            if str(d).lower()
+                            != str(parsed.get("rate_column", "")).lower()
+                            and d in df.columns
+                        ),
+                        None,
+                    )
+
+                    intent_type = parsed.get("intent")
+                    direction = str(
+                        (parsed.get("order_by") or {}).get(
+                            "direction", "DESC"
+                        )
+                    ).upper()
+
+                    if (
+                        intent_type in {"top_n", "bottom_n"}
+                        and len(df) == 1
+                    ):
+                        value = rate_values.iloc[0]
+                        if pd.notna(value):
+                            label = (
+                                "Highest Attrition Rate"
+                                if direction == "DESC"
+                                else "Lowest Attrition Rate"
+                            )
+                            entity_label = (
+                                "Top Department"
+                                if dimension_col == "department"
+                                else (
+                                    "Top "
+                                    + str(dimension_col)
+                                    .replace("_", " ")
+                                    .title()
+                                )
+                                if dimension_col
+                                else "Selected Group"
+                            )
+
+                            entity_value = (
+                                self._format_category(
+                                    df.iloc[0][dimension_col],
+                                    dimension_col
+                                )
+                                if dimension_col
+                                else "N/A"
+                            )
+
+                            logger.info(
+                                "KPI Agent generated query-aware binary-rate KPIs"
+                            )
+
+                            return [
+                                {
+                                    "label": label,
+                                    "value": round(
+                                        float(value),
+                                        2
+                                    ),
+                                },
+                                {
+                                    "label": entity_label,
+                                    "value": entity_value,
+                                },
+                            ]
+
+                    valid_rates = rate_values.dropna()
+                    if not valid_rates.empty:
+                        highest_idx = valid_rates.idxmax()
+                        lowest_idx = valid_rates.idxmin()
+
+                        kpis = [
+                            {
+                                "label": "Highest Attrition Rate",
+                                "value": round(
+                                    float(valid_rates.max()),
+                                    2
+                                ),
+                            },
+                        ]
+
+                        if dimension_col:
+                            kpis.append({
+                                "label": "Top " + str(dimension_col).replace("_", " ").title(),
+                                "value": self._format_category(
+                                    df.loc[highest_idx, dimension_col],
+                                    dimension_col
+                                ),
+                            })
+
+                        kpis.extend([
+                            {
+                                "label": "Average Attrition Rate",
+                                "value": round(
+                                    float(valid_rates.mean()),
+                                    2
+                                ),
+                            },
+                            {
+                                "label": "Lowest Attrition Rate",
+                                "value": round(
+                                    float(valid_rates.min()),
+                                    2
+                                ),
+                            },
+                        ])
+
+                        logger.info(
+                            "KPI Agent generated binary-rate grouped KPIs"
+                        )
+                        return kpis
+
+            # =================================================
             # QUERY CONTEXT
             # =================================================
 

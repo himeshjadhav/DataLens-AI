@@ -11,10 +11,12 @@ Parser → SQL Generator → Executor
 import time
 
 import numpy as np
+import pandas as pd
 
 
 
 from agents.parser_agent import ParserAgent
+from agents.semantic_enricher import SemanticQueryEnricher
 
 from agents.sql_agent import SQLGeneratorAgent
 
@@ -1148,6 +1150,28 @@ class AnalyticsPipeline:
 
 
 
+        # =====================================================
+        # SEMANTIC QUERY ENRICHMENT
+        # =====================================================
+
+        try:
+
+            parsed = SemanticQueryEnricher.enrich(
+                question=question,
+                parsed=parsed,
+                schema=schema,
+            )
+
+            logger.info(
+                f"Semantic intent: {parsed}"
+            )
+
+        except Exception as e:
+
+            logger.warning(
+                f"Semantic enrichment failed: {e}"
+            )
+
         trace.parser_ms = int(
 
             (
@@ -1588,37 +1612,141 @@ class AnalyticsPipeline:
 
 
 
-        answer_text = (
+        # Binary-rate results need query-aware interpretation.
+        # A top/bottom query intentionally returns a truncated result,
+        # so the generic Insight Agent must not treat that row as the
+        # complete population or calculate contribution/average from it.
+        if (
+            df is not None
+            and parsed.get("semantic_operation") == "binary_rate"
+            and not df.empty
+            and workflow.get("run_insights")
+        ):
+            rate_col = "attrition_rate"
+            if rate_col not in df.columns:
+                rate_candidates = [
+                    c for c in df.columns
+                    if "rate" in str(c).lower()
+                ]
+                rate_col = rate_candidates[0] if rate_candidates else None
 
-
-
-            self.insight_agent.generate(
-
-                df,
-
-                question
-
+            rate_dimension = next(
+                (
+                    d for d in (parsed.get("dimensions") or [])
+                    if str(d).lower()
+                    != str(parsed.get("rate_column", "")).lower()
+                    and d in df.columns
+                ),
+                None,
             )
 
+            if rate_col is not None:
+                rate_values = pd.to_numeric(
+                    df[rate_col],
+                    errors="coerce"
+                ).dropna()
 
+                if not rate_values.empty:
+                    direction = str(
+                        (parsed.get("order_by") or {}).get(
+                            "direction", "DESC"
+                        )
+                    ).upper()
 
-            if (
+                    is_top_bottom = parsed.get("intent") in {
+                        "top_n",
+                        "bottom_n",
+                    }
 
-                df is not None
+                    if is_top_bottom and len(df) == 1:
+                        row = df.iloc[0]
+                        entity = (
+                            str(row[rate_dimension])
+                            if rate_dimension
+                            else "the selected group"
+                        )
+                        value = float(row[rate_col])
+                        label = (
+                            "Highest"
+                            if direction == "DESC"
+                            else "Lowest"
+                        )
+                        entity_label = (
+                            str(rate_dimension).replace("_", " ").title()
+                            if rate_dimension
+                            else "Group"
+                        )
+                        answer_text = (
+                            f"{label} {entity_label}: {entity} "
+                            f"with an attrition rate of {value:.2f}%."
+                        )
+                    else:
+                        working = df.copy()
+                        working["__rate_numeric__"] = pd.to_numeric(
+                            working[rate_col],
+                            errors="coerce"
+                        )
+                        working = working.dropna(
+                            subset=["__rate_numeric__"]
+                        )
 
-                and workflow.get(
+                        if not working.empty:
+                            highest = working.loc[
+                                working["__rate_numeric__"].idxmax()
+                            ]
+                            lowest = working.loc[
+                                working["__rate_numeric__"].idxmin()
+                            ]
+                            average = float(
+                                working["__rate_numeric__"].mean()
+                            )
 
-                    "run_insights"
+                            if rate_dimension:
+                                highest_entity = str(
+                                    highest[rate_dimension]
+                                )
+                                lowest_entity = str(
+                                    lowest[rate_dimension]
+                                )
+                                answer_text = (
+                                    f"Highest {str(rate_dimension).replace('_', ' ').title()}: "
+                                    f"{highest_entity} at "
+                                    f"{float(highest['__rate_numeric__']):.2f}%. "
+                                    f"Lowest: {lowest_entity} at "
+                                    f"{float(lowest['__rate_numeric__']):.2f}%. "
+                                    f"Average across the returned groups: "
+                                    f"{average:.2f}%."
+                                )
+                            else:
+                                answer_text = (
+                                    f"Highest attrition rate: "
+                                    f"{float(highest['__rate_numeric__']):.2f}%. "
+                                    f"Lowest attrition rate: "
+                                    f"{float(lowest['__rate_numeric__']):.2f}%. "
+                                    f"Average: {average:.2f}%."
+                                )
+                        else:
+                            answer_text = "No valid rate values were returned."
+                    logger.info(
+                        "Pipeline generated query-aware binary-rate insight"
+                    )
+                else:
+                    answer_text = "No valid rate values were returned."
+            else:
+                answer_text = "No rate metric was returned by the query."
 
+        else:
+            answer_text = (
+                self.insight_agent.generate(
+                    df,
+                    question
                 )
-
+                if (
+                    df is not None
+                    and workflow.get("run_insights")
+                )
+                else "Analysis completed successfully."
             )
-
-
-
-            else "Analysis completed successfully."
-
-        )
 
 
 

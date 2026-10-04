@@ -129,6 +129,14 @@ class QueryResponse(BaseModel):
 
     dataset_id: str = ""
 
+    # ── REPORT ─────────────────────────────────────────
+
+    report_available: bool = False
+
+    report_filename: Optional[str] = None
+
+    # ── METADATA ───────────────────────────────────────
+
     created_at: datetime = Field(
         default_factory=datetime.utcnow
     )

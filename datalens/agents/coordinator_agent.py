@@ -54,6 +54,7 @@ class CoordinatorAgent:
                 "run_root_cause": False,
                 "run_forecast": False,
                 "forecast_only": False,
+                "run_report": False,
             }
 
             logger.info(
@@ -77,6 +78,7 @@ class CoordinatorAgent:
             "run_root_cause": True,
             "run_forecast": False,
             "forecast_only": False,
+            "run_report": False,
         }
 
         # -------------------------------------------------
@@ -111,6 +113,34 @@ class CoordinatorAgent:
 
             logger.info(
                 "Coordinator detected forecast request"
+            )
+
+        # -------------------------------------------------
+        # REPORT DETECTION
+        # -------------------------------------------------
+
+        report_question = any(
+            phrase in q
+            for phrase in [
+                "generate report",
+                "create report",
+                "make report",
+                "prepare report",
+                "business report",
+                "pdf report",
+                "generate pdf",
+                "create pdf",
+                "download report",
+                "export report",
+            ]
+        )
+
+        if report_question:
+
+            workflow["run_report"] = True
+
+            logger.info(
+                "Coordinator detected report request"
             )
 
         # -------------------------------------------------

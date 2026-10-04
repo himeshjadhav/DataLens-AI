@@ -18,7 +18,9 @@ from agents.kpi_agent import KPIAgent
 from agents.coordinator_agent import CoordinatorAgent
 from agents.anomaly_agent import AnomalyAgent
 from agents.root_cause_agent import RootCauseAgent
+from agents.forecast_agent import ForecastAgent
 from agents.value_mapper import ValueMapper
+
 
 from schemas import (
     QueryRequest,
@@ -65,6 +67,8 @@ class AnalyticsPipeline:
         self.anomaly_agent = AnomalyAgent()
 
         self.root_cause_agent = RootCauseAgent()
+        
+        self.forecast_agent = ForecastAgent()
 
         # Display-only categorical value mapper
         self.value_mapper = ValueMapper()
@@ -155,6 +159,203 @@ class AnalyticsPipeline:
             logger.warning(
                 f"Schema detection failed: {e}"
             )
+
+
+        # =====================================================
+        # FORECAST-ONLY WORKFLOW
+        # =====================================================
+
+        if (
+            workflow.get("forecast_only")
+            and meta is not None
+            and meta.get("df") is not None
+        ):
+
+            logger.info(
+                "Running Forecast-Only workflow"
+            )
+
+            forecast_df = meta.get("df")
+
+            # -------------------------------------------------
+            # DETECT FORECAST METRIC FROM QUESTION
+            # -------------------------------------------------
+
+            metric_column = None
+
+            metric_keywords = [
+                "sales",
+                "revenue",
+                "profit",
+                "quantity",
+                "amount",
+            ]
+
+            question_lower = question.lower()
+
+            for metric in metric_keywords:
+
+                if metric in question_lower:
+
+                    # Match against actual dataset columns
+                    for column in forecast_df.columns:
+
+                        if str(column).lower() == metric:
+
+                            metric_column = column
+                            break
+
+                if metric_column:
+                    break
+
+            # -------------------------------------------------
+            # FALLBACK TO SCHEMA
+            # -------------------------------------------------
+
+            if not metric_column:
+
+                metric_column = (
+                    schema.get("revenue_column")
+                    or schema.get("profit_column")
+                    or self.forecast_agent._choose_metric(
+                        forecast_df
+                    )
+                )
+
+            # -------------------------------------------------
+            # FORECAST
+            # -------------------------------------------------
+
+            forecast_result = (
+                self.forecast_agent.generate(
+                    df=forecast_df,
+                    question=question,
+                    date_column=schema.get("date_column"),
+                    metric_column=metric_column,
+                    periods=6,
+                )
+            )
+
+            if forecast_result is None:
+
+                trace.total_ms = int(
+                    (
+                        time.perf_counter()
+                        - t_start
+                    ) * 1000
+                )
+
+                return QueryResponse(
+                    question=request.question,
+                    answer=(
+                        "Unable to generate a forecast "
+                        "from the available dataset."
+                    ),
+                    sql=None,
+                    chart_title="Forecast",
+                    chart_data=None,
+                    stats=[],
+                    table=None,
+                    agent_trace=trace,
+                    dataset_id=str(
+                        request.dataset_id
+                    ),
+                    error="Forecast generation failed.",
+                )
+
+            # -------------------------------------------------
+            # FORECAST CHART
+            # -------------------------------------------------
+
+            forecast_chart = forecast_result.get(
+                "chart"
+            )
+
+            # -------------------------------------------------
+            # FORECAST TABLE
+            # -------------------------------------------------
+
+            forecast_rows = []
+
+            forecast_labels = (
+                forecast_result
+                .get("forecast", {})
+                .get("labels", [])
+            )
+
+            forecast_values = (
+                forecast_result
+                .get("forecast", {})
+                .get("values", [])
+            )
+
+            for label, value in zip(
+                forecast_labels,
+                forecast_values
+            ):
+
+                forecast_rows.append({
+                    "period": label,
+                    "forecast": value,
+                })
+
+            forecast_table = {
+                "headers": [
+                    "Period",
+                    "Forecast"
+                ],
+                "rows": forecast_rows,
+                "total_rows": len(
+                    forecast_rows
+                )
+            }
+
+            # -------------------------------------------------
+            # FINAL FORECAST RESPONSE
+            # -------------------------------------------------
+
+            forecast_answer = (
+                f"📈 Forecast for "
+                f"{forecast_result.get('metric', 'metric')}:\n\n"
+                f"{forecast_result.get('summary', '')}\n\n"
+                "Projected values:\n"
+                + "\n".join(
+                    f"• {label}: {value:,.2f}"
+                    for label, value in zip(
+                        forecast_labels,
+                        forecast_values
+                    )
+                )
+            )
+
+            trace.total_ms = int(
+                (
+                    time.perf_counter()
+                    - t_start
+                ) * 1000
+            )
+
+            logger.info(
+                "Forecast-only workflow completed"
+            )
+
+            response = QueryResponse(
+                question=request.question,
+                answer=forecast_answer,
+                sql="SQL not required — Forecast generated directly from historical dataset.",
+                chart_title="Sales Forecast",
+                chart_data=forecast_chart,
+                stats=[],
+                table=forecast_table,
+                agent_trace=trace,
+                dataset_id=str(
+                    request.dataset_id
+                ),
+                error=None,
+            )
+
+            return response
+
 
         # =====================================================
         # SCHEMA-ONLY RESPONSE
@@ -674,6 +875,8 @@ class AnalyticsPipeline:
             else []
         )
 
+
+
         # =====================================================
         # RECOMMENDATION AGENT
         # =====================================================
@@ -733,6 +936,8 @@ class AnalyticsPipeline:
                     if root_causes
                     else ""
                 )
+                
+
 
                 + "\n\nRecommendations:\n"
                 + "\n".join(

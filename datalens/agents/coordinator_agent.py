@@ -52,6 +52,8 @@ class CoordinatorAgent:
                 "run_kpis": False,
                 "run_anomalies": False,
                 "run_root_cause": False,
+                "run_forecast": False,
+                "forecast_only": False,
             }
 
             logger.info(
@@ -73,7 +75,43 @@ class CoordinatorAgent:
             "run_kpis": True,
             "run_anomalies": True,
             "run_root_cause": True,
+            "run_forecast": False,
+            "forecast_only": False,
         }
+
+        # -------------------------------------------------
+        # FORECAST DETECTION
+        # -------------------------------------------------
+
+        forecast_question = any(
+            word in q
+            for word in [
+                "forecast",
+                "forecasting",
+                "predict future",
+                "future sales",
+                "future revenue",
+                "future profit",
+                "predict sales",
+                "predict revenue",
+                "predict profit",
+                "next month",
+                "next 3 months",
+                "next 6 months",
+                "next 12 months",
+                "next year",
+            ]
+        )
+
+        if forecast_question:
+
+            workflow["run_forecast"] = True
+            workflow["run_chart"] = True
+            workflow["forecast_only"] = True
+
+            logger.info(
+                "Coordinator detected forecast request"
+            )
 
         # -------------------------------------------------
         # TREND

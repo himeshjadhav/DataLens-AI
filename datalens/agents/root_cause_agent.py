@@ -11,16 +11,14 @@ class RootCauseAgent:
     """
     Evidence-based root-cause analysis.
 
-    The SQL result is retained as a fallback, while source_df is preferred
-    because aggregate query results may hide transaction-level patterns.
+    The query result is preferred so findings respect the query's filters.
+    source_df is only used when there is no usable query result.
     The agent returns a list of strings to preserve the existing API contract.
     """
 
     def generate(self, df, source_df=None):
         analysis_df = (
-            source_df
-            if isinstance(source_df, pd.DataFrame) and not source_df.empty
-            else df
+            df if isinstance(df, pd.DataFrame) and not df.empty else source_df
         )
 
         if not isinstance(analysis_df, pd.DataFrame) or analysis_df.empty:
@@ -87,12 +85,15 @@ class RootCauseAgent:
 
             # 2. Overall margin, when revenue/sales is available.
             if sales_col:
-                total_sales = float(valid_profit[sales_col].fillna(0).sum())
+                margin_data = valid_profit[[profit_col, sales_col]].dropna()
+                total_profit_for_margin = float(margin_data[profit_col].sum())
+                total_sales = float(margin_data[sales_col].sum())
                 if total_sales > 0:
-                    margin = total_profit / total_sales * 100
+                    margin = total_profit_for_margin / total_sales * 100
                     causes.append(
                         f"Overall profit margin is {margin:.2f}% "
-                        f"(profit {total_profit:,.2f} on sales {total_sales:,.2f})."
+                        f"(profit {total_profit_for_margin:,.2f} on sales {total_sales:,.2f}, "
+                        f"using {len(margin_data):,} records with both values)."
                     )
 
             # 3. Discount relationship and discount-band comparison.
@@ -112,14 +113,15 @@ class RootCauseAgent:
 
                 d = discount_data[discount_col].astype(float)
                 if not d.empty:
-                    if d.max() > 1:
-                        d = d / 100.0
+                    # Normalize per value to support fractional and percentage
+                    # encodings in the same column without rescaling valid fractions.
+                    d = d.where(d <= 1, d / 100.0)
                     banded = discount_data.copy()
                     banded["__discount_rate"] = d
                     banded["__discount_band"] = pd.cut(
                         banded["__discount_rate"],
                         bins=[
-                            -0.000001, 0.10, 0.20, 0.30, 0.40, 0.50, 1.000001
+                            -0.000001, 0.10, 0.20, 0.30, 0.40, 0.50, np.inf
                         ],
                         labels=[
                             "0–10%", "10–20%", "20–30%",
@@ -216,6 +218,49 @@ class RootCauseAgent:
                         f"of {row['profit']:,.2f}."
                     )
 
+            # Analyze additional domain-specific categorical dimensions without
+            # assuming their names. Skip temporal fields and near-unique IDs.
+            known_dimensions = {
+                col for col in dimensions.values() if col is not None
+            }
+            categorical_dimensions = []
+            for col in work.columns:
+                if col in known_dimensions or col in {
+                    profit_col, sales_col, discount_col, quantity_col
+                }:
+                    continue
+                if pd.api.types.is_numeric_dtype(work[col]) or pd.api.types.is_datetime64_any_dtype(work[col]):
+                    continue
+                normalized_name = str(col).strip().lower()
+                if any(token in normalized_name for token in ("date", "time", "timestamp", "period")):
+                    continue
+                cardinality = work[col].nunique(dropna=True)
+                if 2 <= cardinality <= min(50, max(2, int(len(work) * 0.5))):
+                    categorical_dimensions.append(col)
+
+            for dimension in categorical_dimensions[:3]:
+                grouped = self._group_profit(
+                    valid_profit, dimension, profit_col, sales_col
+                )
+                if len(grouped) < 2:
+                    continue
+                label = str(dimension).replace("_", " ")
+                losses = grouped[grouped["profit"] < 0].head(2)
+                if not losses.empty:
+                    for value, row in losses.iterrows():
+                        causes.append(
+                            f"{label.title()} '{value}' has negative combined profit "
+                            f"of {row['profit']:,.2f} across {int(row['records']):,} records."
+                        )
+                else:
+                    low_value, low_row = grouped.iloc[0].name, grouped.iloc[0]
+                    high_value, high_row = grouped.iloc[-1].name, grouped.iloc[-1]
+                    causes.append(
+                        f"Across {label}, total profit ranges from "
+                        f"{low_row['profit']:,.2f} for '{low_value}' to "
+                        f"{high_row['profit']:,.2f} for '{high_value}'."
+                    )
+
             # 7. Quantity/profit relationship is supporting evidence only.
             if quantity_col:
                 qty_data = valid_profit[[quantity_col, profit_col]].dropna()
@@ -262,12 +307,15 @@ class RootCauseAgent:
             "records": (profit_col, "size"),
         }
         if sales_col:
+            # Margin numerator and denominator must use the same complete rows.
+            temp["__margin_profit"] = temp[profit_col].where(temp[sales_col].notna())
             aggregations["sales"] = (sales_col, "sum")
+            aggregations["margin_profit"] = ("__margin_profit", "sum")
         grouped = temp.groupby(dimension, dropna=True).agg(**aggregations)
         if sales_col:
             grouped["margin"] = np.where(
                 grouped["sales"] > 0,
-                grouped["profit"] / grouped["sales"] * 100,
+                grouped["margin_profit"] / grouped["sales"] * 100,
                 np.nan,
             )
         return grouped.sort_values("profit")
@@ -276,9 +324,62 @@ class RootCauseAgent:
     def _fallback(df):
         numeric = list(df.select_dtypes(include="number").columns)
         if numeric:
-            return [
-                "Profit-specific root causes could not be assessed because no "
-                "recognized profit column was found. Available numeric fields "
-                f"include: {', '.join(map(str, numeric[:5]))}."
+            dimension_names = {
+                "year", "month", "quarter", "day", "week", "hour",
+                "index", "row_number", "ordinal",
+            }
+            metric_candidates = [
+                col for col in numeric
+                if str(col).strip().lower() not in dimension_names
+                and not str(col).strip().lower().endswith(("_id", "_key", "_index"))
+                and not any(
+                    token in str(col).strip().lower()
+                    for token in ("date", "time", "timestamp")
+                )
             ]
+            if not metric_candidates:
+                return [
+                    "No suitable numeric measure was found for root-cause analysis."
+                ]
+
+            metric = metric_candidates[0]
+            values = pd.to_numeric(df[metric], errors="coerce").dropna()
+            if values.empty:
+                return [f"No valid numeric values were available for {metric}."]
+
+            findings = [
+                f"{metric} has {len(values):,} valid observations, with a mean of "
+                f"{values.mean():,.2f} and a range from {values.min():,.2f} to "
+                f"{values.max():,.2f}."
+            ]
+            dimensions = [
+                col for col in df.columns
+                if col != metric
+                and not pd.api.types.is_numeric_dtype(df[col])
+                and not pd.api.types.is_datetime64_any_dtype(df[col])
+                and not any(
+                    token in str(col).strip().lower()
+                    for token in ("date", "time", "timestamp", "period")
+                )
+            ]
+            if dimensions:
+                dimension = dimensions[0]
+                grouped = (
+                    pd.DataFrame({dimension: df[dimension], metric: df[metric]})
+                    .dropna()
+                    .groupby(dimension)[metric]
+                    .agg(["mean", "count"])
+                    .sort_values("mean")
+                )
+                if len(grouped) > 1:
+                    low_name, low = grouped.iloc[0].name, grouped.iloc[0]
+                    high_name, high = grouped.iloc[-1].name, grouped.iloc[-1]
+                    findings.append(
+                        f"Across {dimension}, the mean {metric} ranges from "
+                        f"{low['mean']:,.2f} for '{low_name}' (n={int(low['count'])}) "
+                        f"to {high['mean']:,.2f} for '{high_name}' "
+                        f"(n={int(high['count'])}); this comparison identifies a "
+                        "difference, not its cause."
+                    )
+            return findings
         return ["Insufficient numeric data is available for root-cause analysis."]

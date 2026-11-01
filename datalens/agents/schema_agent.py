@@ -1,3 +1,7 @@
+import re
+
+import pandas as pd
+
 from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -115,12 +119,8 @@ class SchemaAgent:
         if schema["date_column"] is None:
 
             for col in cols:
-
-                if (
-                    col.endswith("_date")
-                    or col.endswith("_datetime")
-                    or "timestamp" in col
-                ):
+                normalized_name = re.sub(r"[^a-z0-9]+", "_", col)
+                if re.search(r"(?:^|_)(?:date|datetime|timestamp)(?:$|_)", normalized_name):
 
                     schema["date_column"] = actual(col)
                     break
@@ -161,10 +161,13 @@ class SchemaAgent:
         # Generic ID suffix/pattern
         for col in cols:
 
-            if (
-                col.endswith("_id")
-                or col.endswith("id")
-            ):
+            normalized_name = re.sub(r"[^a-z0-9]+", "_", col)
+            name_parts = [part for part in normalized_name.split("_") if part]
+            identifier_suffixes = {
+                "id", "identifier", "number", "num", "reference", "ref",
+                "key", "uuid", "guid", "code", "serial",
+            }
+            if name_parts and name_parts[-1] in identifier_suffixes:
 
                 real_col = actual(col)
 
@@ -175,6 +178,10 @@ class SchemaAgent:
                     schema[
                         "identifier_columns"
                     ].append(real_col)
+
+            elif col.endswith("id") and actual(col) not in schema["identifier_columns"]:
+                # Preserve detection for compact names such as warehouseid.
+                schema["identifier_columns"].append(actual(col))
 
         # -------------------------------------------------
         # HEALTHCARE SEMANTIC DETECTION
@@ -341,68 +348,77 @@ class SchemaAgent:
                         continue
 
                     series = df[col]
+                    lower = col.lower()
 
-                    # Numeric columns
-                    if (
-                        series.dtype.kind
-                        in "biufc"
-                    ):
+                    # Prefer the dataset's actual datetime dtype over column
+                    # naming so domains with fields like "Invoice Date" work.
+                    if pd.api.types.is_datetime64_any_dtype(series):
+                        if schema["date_column"] is None:
+                            schema["date_column"] = col
+                        continue
 
-                        lower = col.lower()
+                    if col == schema["date_column"]:
+                        continue
 
-                        # Codes / IDs are not business metrics.
-                        is_identifier = (
-                            lower in {
-                                c.lower()
-                                for c in
-                                schema[
-                                    "identifier_columns"
-                                ]
-                            }
-                            or lower.endswith("_code")
-                            or lower.endswith("code")
+                    is_identifier = col.lower() in {
+                        value.lower() for value in schema["identifier_columns"]
+                    }
+                    if is_identifier:
+                        continue
+
+                    unique_count = int(series.nunique(dropna=True))
+                    numeric = pd.api.types.is_numeric_dtype(series)
+                    boolean = pd.api.types.is_bool_dtype(series)
+
+                    if boolean:
+                        if col not in schema["category_columns"]:
+                            schema["category_columns"].append(col)
+                        continue
+
+                    if numeric:
+                        # Low-cardinality integer fields are often encoded
+                        # categories (status/gender/class codes). Keep strong
+                        # measures numeric even when a small sample has few
+                        # distinct values.
+                        category_name_terms = {
+                            "category", "type", "status", "gender", "sex",
+                            "segment", "department", "region", "country",
+                            "state", "city", "severity", "ward", "admission",
+                            "diagnosis", "disease", "attrition", "marital",
+                            "overtime", "education", "level", "class", "flag",
+                            "year", "month", "quarter",
+                        }
+                        measure_name_terms = {
+                            "amount", "sales", "revenue", "profit", "income",
+                            "salary", "wage", "cost", "price", "quantity",
+                            "qty", "units", "balance", "distance", "weight",
+                            "height", "duration", "hours", "age", "rate",
+                            "percent", "ratio", "score",
+                        }
+                        name_parts = set(re.findall(r"[a-z0-9]+", lower))
+                        named_category = bool(name_parts & category_name_terms)
+                        named_measure = bool(name_parts & measure_name_terms)
+                        integer = pd.api.types.is_integer_dtype(series)
+                        low_cardinality_code = (
+                            integer and 2 <= unique_count <= 20 and not named_measure
                         )
 
-                        if not is_identifier:
+                        is_categorical = (
+                            (named_category and not named_measure)
+                            or low_cardinality_code
+                        )
+                        if is_categorical:
+                            if col not in schema["category_columns"]:
+                                schema["category_columns"].append(col)
 
-                            if col not in schema[
-                                "metric_columns"
-                            ]:
-
-                                schema[
-                                    "metric_columns"
-                                ].append(col)
-
-                    # Categorical/text columns
-                    else:
-
-                        if col == schema["date_column"]:
-                            continue
-
-                        if col in schema[
-                            "identifier_columns"
-                        ]:
-                            continue
-
-                        if (
-                            series.nunique(
-                                dropna=True
-                            )
-                            <= max(
-                                50,
-                                int(
-                                    len(series) * 0.10
-                                )
-                            )
-                        ):
-
-                            if col not in schema[
-                                "category_columns"
-                            ]:
-
-                                schema[
-                                    "category_columns"
-                                ].append(col)
+                        if not is_categorical and col not in schema["metric_columns"]:
+                            schema["metric_columns"].append(col)
+                    elif (
+                        unique_count
+                        <= max(50, int(len(series) * 0.10))
+                    ):
+                        if col not in schema["category_columns"]:
+                            schema["category_columns"].append(col)
 
             except Exception as e:
 
@@ -441,9 +457,12 @@ class SchemaAgent:
                 category_keywords
             ):
 
-                if real_col not in schema[
-                    "category_columns"
-                ]:
+                # Do not relabel a clearly recognized numeric measure as a
+                # category merely because its name contains a category word.
+                if (
+                    real_col not in schema["metric_columns"]
+                    and real_col not in schema["category_columns"]
+                ):
 
                     schema[
                         "category_columns"

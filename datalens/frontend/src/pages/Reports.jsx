@@ -67,11 +67,7 @@ export default function Reports({
                 reports.map((report, index) => (
 
                   <SavedReportCard
-                    key={
-                      report.query_id ||
-                      report.id ||
-                      index
-                    }
+                    key={report.id ?? report.query_id ?? `report-${index}`}
                     report={report}
                     onOpen={openReport}
                     onDelete={deleteReport}

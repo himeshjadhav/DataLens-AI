@@ -60,29 +60,43 @@ export default function History({
 
               history.map(
                 (item, index) => {
-
-                  const formattedDate =
-
-                    item.created_at
-
-                      ? new Date(
-                          item.created_at
-                        ).toLocaleString()
-
-                      : "Unknown Date";
+                  const parsedDate = item?.created_at
+                    ? new Date(item.created_at)
+                    : null;
+                  const formattedDate = parsedDate && !Number.isNaN(parsedDate.getTime())
+                    ? parsedDate.toLocaleString()
+                    : "Unknown Date";
+                  const historyKey = item?.id
+                    ?? [item?.created_at, item?.dataset_id, item?.question]
+                      .filter(Boolean)
+                      .join("|")
+                    ?? `history-${index}`;
 
                   return (
 
                     <div
-                      key={index}
+                      key={historyKey || `history-${index}`}
                       onClick={() =>
                         reopenHistory(item)
                       }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          reopenHistory(item);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Reopen query: ${item?.question || "Untitled Query"}`}
                       className={`
                         border
                         rounded-3xl
                         p-6
                         cursor-pointer
+                        focus-visible:outline-none
+                        focus-visible:ring-2
+                        focus-visible:ring-indigo-500
+                        focus-visible:ring-offset-2
                         transition-all
                         duration-300
                         ${

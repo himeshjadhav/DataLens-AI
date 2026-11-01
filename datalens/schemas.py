@@ -5,7 +5,7 @@ All request/response models used across the API.
 
 from pydantic import BaseModel, Field
 from typing import Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 
 
@@ -113,7 +113,7 @@ class QueryResponse(BaseModel):
 
     # ── METADATA ───────────────────────────────────────
     created_at: datetime = Field(
-        default_factory=datetime.utcnow
+        default_factory=lambda: datetime.now(timezone.utc)
     )
 
     error: Optional[str] = None
@@ -151,7 +151,7 @@ class DatasetSchema(BaseModel):
     file_size_mb: float = 0.0
 
     created_at: datetime = Field(
-        default_factory=datetime.utcnow
+        default_factory=lambda: datetime.now(timezone.utc)
     )
 
 

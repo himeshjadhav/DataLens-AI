@@ -204,8 +204,15 @@ class AnalyticsPipeline:
                 break
 
         numeric_cols = df.select_dtypes(include=["number"]).columns.tolist()
+        # A categorical column cannot be used as the primary numeric metric.
+        # Fall back to an available numeric result column.
+        if primary is not None and primary not in numeric_cols:
+            primary = None
         if primary is None and numeric_cols:
-            preferred = [c for c in numeric_cols if str(c).lower() not in {"employee_count", "count", "id"}]
+            preferred = [
+                c for c in numeric_cols
+                if str(c).lower() not in {"employee_count", "count", "id"}
+            ]
             primary = preferred[0] if preferred else numeric_cols[0]
 
         dimensions = parsed.get("dimensions") or []
@@ -439,6 +446,18 @@ class AnalyticsPipeline:
 
 
         # =====================================================
+
+        if not meta or meta.get("df") is None:
+            dataset_id = str(request.dataset_id)
+            logger.warning(
+                "Query requested for dataset %s, but it is not loaded in the in-memory store",
+                dataset_id,
+            )
+            raise ValueError(
+                f"Dataset '{dataset_id}' is not loaded. "
+                "Upload the dataset again after restarting the backend."
+            )
+
 
         # FORECAST-ONLY WORKFLOW
 

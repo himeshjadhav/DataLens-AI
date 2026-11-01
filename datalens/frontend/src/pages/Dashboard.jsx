@@ -455,10 +455,18 @@ export default function Dashboard({ darkMode, setDarkMode, user }) {
   const openReport = (report) => openSavedAnalysis(report);
 
   // ───────────────── DELETE REPORT ─────────────────
-  // Prefers the unique local `id`. Falls back to `query_id` so existing callers
-  // keep working. Prefer passing `report.id` from the Reports page.
+  // Accept the saved report object so entries without IDs can still be removed.
+  // Keep key-based deletion for any existing callers.
 
-  const deleteReport = (reportKey) => {
+  const deleteReport = (reportOrKey) => {
+    if (reportOrKey && typeof reportOrKey === "object") {
+      const updated = reports.filter((report) => report !== reportOrKey);
+      setReports(updated);
+      saveJSON(STORAGE_KEYS.reports, updated);
+      return;
+    }
+
+    const reportKey = reportOrKey;
     const hasIdMatch = reports.some((r) => r.id === reportKey);
     const updated = hasIdMatch
       ? reports.filter((r) => r.id !== reportKey)
@@ -553,12 +561,13 @@ export default function Dashboard({ darkMode, setDarkMode, user }) {
     const normHeader = (header) => String(header).toLowerCase().replace(/[_-]+/g, " ");
     const headerIndex = (pattern) => headers.findIndex((header) => pattern.test(normHeader(header)));
     const countIndex = headers.findIndex((header) =>
-      /count|total|number|employees? left|attrition/.test(String(header).toLowerCase())
+      /count|total|number|employees? left/.test(String(header).toLowerCase())
     );
     const numericIndex = headers.findIndex((header, index) =>
       rows.some((row) => row[index] !== "" && row[index] != null && Number.isFinite(Number(row[index])))
     );
-    const valueIndex = countIndex >= 0 && rows[0]?.[countIndex] != null ? countIndex : numericIndex;
+    const countValue = countIndex >= 0 ? Number(rows[0]?.[countIndex]) : NaN;
+    const valueIndex = Number.isFinite(countValue) ? countIndex : numericIndex;
     const firstValue = valueIndex >= 0 ? Number(rows[0]?.[valueIndex]) : NaN;
     const singleValue = rows.length === 1 && Number.isFinite(firstValue);
     const isEmployeeLeavingQuestion = /employees? (have )?(left|leaved)|attrition|turnover/.test(normalizedQuestion);
@@ -1577,15 +1586,21 @@ export default function Dashboard({ darkMode, setDarkMode, user }) {
         }`}
       >
         <div className={`px-6 py-6 border-b ${darkMode ? "border-white/[0.06]" : "border-gray-200"}`}>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <button
+            type="button"
+            aria-label="Scroll to top"
+            title="Back to top"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="w-full flex items-center gap-3 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
               <span className="font-black text-white">D</span>
-            </div>
-            <div>
-              <h1 className="font-bold tracking-tight">DataLens AI</h1>
-              <p className="text-[10px] uppercase tracking-[0.18em] text-gray-500">Business Intelligence</p>
-            </div>
-          </div>
+            </span>
+            <span>
+              <span role="heading" aria-level="1" className="block font-bold tracking-tight">DataLens AI</span>
+              <span className="block text-[10px] uppercase tracking-[0.18em] text-gray-500">Business Intelligence</span>
+            </span>
+          </button>
         </div>
 
         <div className="flex-1 px-4 py-5 space-y-6 overflow-y-auto">

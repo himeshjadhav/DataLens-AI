@@ -58,6 +58,19 @@ class ChartAgent:
                 parsed_intent=parsed_intent,
             )
 
+            if (
+                isinstance(parsed_intent, dict)
+                and str(parsed_intent.get("intent", "")).lower() == "trend"
+            ):
+                trend_chart = self._build_trend_chart(
+                    df=df,
+                    question=question,
+                    parsed_intent=parsed_intent,
+                )
+                if self._is_valid_chart(trend_chart):
+                    logger.info("Chart Agent selected a time-series chart")
+                    return trend_chart
+
             chart_data = self._build_chart_data(
                 df=df,
                 chart_type=chart_type,
@@ -77,6 +90,152 @@ class ChartAgent:
             )
 
             return empty_chart
+
+    def _build_trend_chart(self, df, question: str, parsed_intent: dict):
+        """Build chronological time-series data, with one series per group."""
+        if df is None or df.empty:
+            return None
+
+        time_column = next(
+            (
+                column for column in df.columns
+                if pd.api.types.is_datetime64_any_dtype(df[column])
+                or self._is_temporal_column(column)
+            ),
+            None,
+        )
+        numeric_columns = df.select_dtypes(include=["number"]).columns.tolist()
+        if time_column is None or not numeric_columns:
+            return None
+
+        requested_metric = self._normalize_name(parsed_intent.get("metric", ""))
+
+        def metric_name(column):
+            name = self._normalize_name(column)
+            for prefix in ("sum ", "avg ", "mean ", "count ", "min ", "max "):
+                if name.startswith(prefix):
+                    return name[len(prefix):]
+            return name
+
+        value_column = next(
+            (
+                column for column in numeric_columns
+                if requested_metric and metric_name(column) == requested_metric
+            ),
+            numeric_columns[0],
+        )
+
+        requested_dimensions = parsed_intent.get("dimensions", []) or []
+        if isinstance(requested_dimensions, str):
+            requested_dimensions = [requested_dimensions]
+        requested_names = {self._normalize_name(value) for value in requested_dimensions}
+        dimension_columns = [
+            column for column in df.columns
+            if column != time_column
+            and column != value_column
+            and self._normalize_name(column) in requested_names
+        ]
+        if not dimension_columns:
+            dimension_columns = [
+                column for column in df.columns
+                if column != time_column and column != value_column
+                and (
+                    pd.api.types.is_object_dtype(df[column])
+                    or pd.api.types.is_string_dtype(df[column])
+                    or isinstance(df[column].dtype, pd.CategoricalDtype)
+                )
+            ]
+
+        granularity = self._time_granularity(question, parsed_intent)
+        working = df[[time_column, *dimension_columns, value_column]].copy()
+        working["__time"] = pd.to_datetime(working[time_column], errors="coerce")
+        working["__value"] = pd.to_numeric(working[value_column], errors="coerce")
+        working = working.dropna(subset=["__time", "__value"])
+        if working.empty:
+            return None
+
+        if granularity == "month":
+            working["__time"] = working["__time"].dt.to_period("M").dt.to_timestamp()
+            time_format = "%Y-%m"
+        elif granularity == "quarter":
+            working["__time"] = working["__time"].dt.to_period("Q").dt.to_timestamp()
+            time_format = "%Y-Q"  # Quarter number is appended below.
+        elif granularity == "year":
+            working["__time"] = working["__time"].dt.to_period("Y").dt.to_timestamp()
+            time_format = "%Y"
+        elif granularity == "week":
+            working["__time"] = working["__time"].dt.to_period("W").dt.start_time
+            time_format = "%Y-%m-%d"
+        else:
+            working["__time"] = working["__time"].dt.normalize()
+            time_format = "%Y-%m-%d"
+
+        labels_dt = sorted(working["__time"].dropna().unique())
+        labels = [pd.Timestamp(value).strftime(time_format) for value in labels_dt]
+        if granularity == "quarter":
+            labels = [
+                f"{pd.Timestamp(value).year}-Q{pd.Timestamp(value).quarter}"
+                for value in labels_dt
+            ]
+
+        if dimension_columns:
+            working["__group"] = working[dimension_columns].fillna("Unknown").astype(str).agg(" · ".join, axis=1)
+            totals = working.groupby("__group")["__value"].sum().sort_values(ascending=False)
+            group_names = totals.index.tolist()[:12]
+            series = []
+            for group_index, group_name in enumerate(group_names):
+                grouped = (
+                    working.loc[working["__group"] == group_name]
+                    .groupby("__time")["__value"].sum()
+                )
+                series.append({
+                    "key": f"series_{group_index}",
+                    "name": str(group_name),
+                    "values": [float(grouped.get(timestamp, 0.0)) for timestamp in labels_dt],
+                })
+        else:
+            grouped = working.groupby("__time")["__value"].sum()
+            series = [{
+                "key": "series_0",
+                "name": str(value_column),
+                "values": [float(grouped.get(timestamp, 0.0)) for timestamp in labels_dt],
+            }]
+
+        aggregate_values = [
+            sum(values[index] for values in (item["values"] for item in series))
+            for index in range(len(labels))
+        ]
+        normalized_value = self._normalize_name(value_column)
+        is_percentage = any(
+            token in normalized_value for token in ("rate", "percent", "percentage")
+        )
+        return {
+            "labels": labels,
+            "values": aggregate_values,
+            "series": series,
+            "dataset_label": str(value_column),
+            "chart_type": "line",
+            "value_format": "percentage" if is_percentage else "number",
+            "title": str(question or "Trend").strip().capitalize(),
+            "x_axis_label": time_column,
+        }
+
+    @staticmethod
+    def _time_granularity(question: str, parsed_intent: dict = None) -> str:
+        configured = str((parsed_intent or {}).get("trend_granularity", "")).lower()
+        if configured in {"day", "week", "month", "quarter", "year"}:
+            return configured
+        text = str(question or "").lower()
+        for grain, terms in (
+            ("quarter", ("quarterly", "by quarter", "per quarter")),
+            ("month", ("monthly", "by month", "per month", "month over month")),
+            ("week", ("weekly", "by week", "per week", "week over week")),
+            ("year", ("yearly", "annually", "by year", "per year", "year over year")),
+            ("day", ("daily", "by day", "per day")),
+        ):
+            if any(term in text for term in terms):
+                return grain
+        return "month" if "trend" in text else "day"
 
     # =========================================================
     # GENERATE MULTIPLE RELEVANT CHARTS
@@ -333,7 +492,10 @@ class ChartAgent:
                 continue
 
             series = source_df[col]
-            is_datetime = pd.api.types.is_datetime64_any_dtype(series)
+            is_datetime = (
+                pd.api.types.is_datetime64_any_dtype(series)
+                or self._is_temporal_column(col)
+            )
             is_categorical = (
                 pd.api.types.is_object_dtype(series)
                 or pd.api.types.is_string_dtype(series)
@@ -384,9 +546,20 @@ class ChartAgent:
                 continue
 
             if is_datetime:
-                working[dimension] = pd.to_datetime(
+                parsed_dates = pd.to_datetime(
                     working[dimension], errors="coerce"
-                ).dt.to_period("M").astype(str)
+                )
+                granularity = self._time_granularity(question, parsed_intent)
+                if granularity == "quarter":
+                    working[dimension] = parsed_dates.dt.to_period("Q").astype(str)
+                elif granularity == "year":
+                    working[dimension] = parsed_dates.dt.to_period("Y").astype(str)
+                elif granularity == "week":
+                    working[dimension] = parsed_dates.dt.to_period("W").astype(str)
+                elif granularity == "day":
+                    working[dimension] = parsed_dates.dt.strftime("%Y-%m-%d")
+                else:
+                    working[dimension] = parsed_dates.dt.to_period("M").astype(str)
                 working = working[working[dimension] != "NaT"]
 
             if working.empty:
@@ -405,7 +578,11 @@ class ChartAgent:
                 continue
 
             grouped = grouped.replace([float("inf"), float("-inf")], pd.NA)
-            grouped = grouped.dropna().sort_values(ascending=False).head(10)
+            grouped = grouped.dropna()
+            if is_datetime:
+                grouped = grouped.sort_index().tail(100)
+            else:
+                grouped = grouped.sort_values(ascending=False).head(10)
             if len(grouped) < 2:
                 continue
 
@@ -589,6 +766,11 @@ class ChartAgent:
         if intent == "correlation":
 
             return "scatter"
+
+        # A trend intent must keep its temporal axis even when the wording
+        # also names a comparison dimension (for example, "trend by category").
+        if intent == "trend":
+            return "line"
 
         # =====================================================
         # 2. COMPARISON LANGUAGE

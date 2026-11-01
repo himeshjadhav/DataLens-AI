@@ -38,10 +38,12 @@ class RecommendationAgent:
             metric_name = str(metric_col).lower() if metric_col is not None else ""
 
             causes = self._as_text_list(root_cause)
+            insight_items = self._as_text_list(insights)
             anomaly_items = self._as_text_list(anomalies)
             cause_text = " ".join(causes).lower()
+            insight_text = " ".join(insight_items).lower()
             question_text = str(question or "").lower()
-            combined = f"{question_text} {cause_text}"
+            evidence_text = f"{cause_text} {insight_text}"
 
             profit_col = self._find_column(
                 analysis_df, ["profit", "total_profit", "net_profit", "profit_amount"]
@@ -53,11 +55,19 @@ class RecommendationAgent:
             # Avoid recalculating loss totals from a limited SQL result when
             # RootCauseAgent already supplied full-dataset loss evidence.
             has_loss_finding = any(
-                "negative profit" in cause.lower()
-                or "loss-making" in cause.lower()
-                for cause in causes
+                term in evidence_text
+                for term in ("negative profit", "loss-making", "loss making")
             )
-            if profit_col and not has_loss_finding:
+            profit_signal = any(
+                term in f"{question_text} {evidence_text}"
+                for term in ("profit", "loss", "margin")
+            )
+            if (
+                profit_col
+                and profit_signal
+                and not has_loss_finding
+                and pd.api.types.is_numeric_dtype(analysis_df[profit_col])
+            ):
                 profit = pd.to_numeric(
                     analysis_df[profit_col], errors="coerce"
                 ).dropna()
@@ -65,84 +75,64 @@ class RecommendationAgent:
                     loss_count = int((profit < 0).sum())
                     loss_total = abs(float(profit[profit < 0].sum()))
                     recommendations.append(
-                        f"The current result contains {loss_count:,} loss-making "
-                        f"row(s) with combined negative profit of -{loss_total:,.2f}. "
-                        f"Review their selling prices, direct costs, discount levels, "
-                        f"and fulfillment costs before changing product or customer strategy."
+                        f"The analyzed data contains {loss_count:,} rows where "
+                        f"{profit_col} is negative (combined value -{loss_total:,.2f}). "
+                        "Review the underlying records and relevant cost or measurement rules "
+                        "before making operational changes."
                     )
 
-            discount_signal = any(
-                term in combined
-                for term in ["discount", "discount band", "discount and profit"]
-            )
-            if discount_col and discount_signal:
-                recommendations.append(
-                    "Introduce discount guardrails: define approval thresholds, "
-                    "set minimum margin checks, and review high-discount transactions "
-                    "against their realized profit. Validate the policy with a "
-                    "controlled before/after comparison."
-                )
-
-            if any(
-                term in combined
-                for term in ["sub-category", "subcategory", "category"]
+            discount_signal = "discount" in evidence_text or "discount" in question_text
+            if (
+                discount_col
+                and profit_col
+                and discount_signal
+                and pd.api.types.is_numeric_dtype(analysis_df[discount_col])
+                and pd.api.types.is_numeric_dtype(analysis_df[profit_col])
             ):
                 recommendations.append(
-                    "Review the identified low-profit categories and sub-categories "
-                    "individually. Check product mix, pricing, supplier cost, returns, "
-                    "and discount practices before discontinuing or repricing items."
+                    f"Compare {discount_col} with {profit_col} across the analyzed records. "
+                    "Check for confounding factors before changing thresholds or policies, "
+                    "and validate any change with a controlled comparison."
                 )
 
-            if "region" in combined:
+            segment_signal = any(
+                term in evidence_text
+                for term in ("lowest", "highest", "weakest", "strongest", "variation", "outlier")
+            )
+            has_segment = any(
+                not pd.api.types.is_numeric_dtype(analysis_df[col])
+                and str(col).lower() not in {str(profit_col).lower(), str(discount_col).lower()}
+                for col in analysis_df.columns
+            )
+            if segment_signal and has_segment:
                 recommendations.append(
-                    "Investigate the lowest-margin region by comparing its product mix, "
-                    "discount rate, shipping/fulfillment costs, and customer mix with "
-                    "higher-margin regions."
-                )
-
-            if any(term in combined for term in ["product", "loss-making product"]):
-                recommendations.append(
-                    "Create a product-level profitability review for loss-making items. "
-                    "Consider repricing, supplier negotiation, assortment changes, or "
-                    "targeted promotion limits only after validating unit economics."
-                )
-
-            if any(term in combined for term in ["customer", "client"]):
-                recommendations.append(
-                    "Review customer-level contribution using both revenue and profit; "
-                    "avoid prioritizing high-revenue accounts that consistently produce "
-                    "negative or very low margins."
+                    "Compare the segments highlighted by the findings, verify their "
+                    "sample sizes and underlying records, then investigate plausible "
+                    "drivers before changing operations."
                 )
 
             if anomaly_items:
                 recommendations.append(
-                    f"Investigate the {len(anomaly_items)} detected anomalous "
+                    f"Review the {len(anomaly_items)} detected anomalous "
                     f"observation(s), verify the underlying records, and determine "
-                    f"whether each reflects a data-quality issue or a genuine business event."
+                    "whether each reflects a data-quality issue or a genuine event."
                 )
 
             if not recommendations:
-                if "profit" in metric_name:
+                if metric_name and has_segment:
                     recommendations.append(
-                        "Track profit and profit margin together, then investigate "
-                        "the segments with the weakest contribution."
-                    )
-                elif any(
-                    word in metric_name
-                    for word in ["sales", "revenue", "amount", "billing", "cost"]
-                ):
-                    recommendations.append(
-                        "Compare the strongest and weakest segments using both volume "
-                        "and profitability before allocating additional resources."
+                        f"Compare {metric_name.replace('_', ' ')} across the available "
+                        "segments, check group sizes, and validate notable differences "
+                        "against the underlying records."
                     )
                 elif metric_name:
                     recommendations.append(
-                        f"Monitor {metric_name.replace('_', ' ')} over time and compare "
-                        f"its distribution across relevant business segments."
+                        f"Validate the analyzed {metric_name.replace('_', ' ')} values "
+                        "against source records and an appropriate baseline before acting."
                     )
                 else:
                     recommendations.append(
-                        "Collect additional numeric and segment-level evidence before "
+                        "Collect a clearly defined measure and relevant context before "
                         "making operational recommendations."
                     )
 
@@ -206,6 +196,13 @@ class RecommendationAgent:
         if not numeric_columns:
             return None
 
+        # Query outputs commonly expose the measure through an aggregate alias.
+        for col in numeric_columns:
+            if str(col).strip().lower().startswith(
+                ("total_", "sum_", "avg_", "average_", "count_")
+            ):
+                return col
+
         preferred = [
             "profit", "total_profit", "net_profit",
             "sales", "revenue", "total_sales",
@@ -215,4 +212,14 @@ class RecommendationAgent:
         for name in preferred:
             if name in lookup:
                 return lookup[name]
-        return numeric_columns[0]
+
+        dimension_names = {
+            "year", "month", "quarter", "day", "week", "hour",
+            "index", "row_number", "ordinal",
+        }
+        metric_candidates = [
+            col for col in numeric_columns
+            if str(col).strip().lower() not in dimension_names
+            and not str(col).strip().lower().endswith(("_id", "_key", "_index"))
+        ]
+        return metric_candidates[0] if metric_candidates else numeric_columns[0]

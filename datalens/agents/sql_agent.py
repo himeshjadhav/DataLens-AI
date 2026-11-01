@@ -486,6 +486,55 @@ class SQLGeneratorAgent:
 
         return metric
 
+        # =====================================================
+    # NUMERIC METRIC VALIDATION
+    # =====================================================
+
+    def _is_numeric_metric(self, dataset_id, metric, schema=None):
+        """Check the actual dataset dtype before SUM or AVG."""
+
+        if not metric or metric == "*":
+            return False
+
+        # The schema classifier can identify integer-coded categorical fields
+        # (for example a 0/1 Attrition column); their pandas dtype alone does
+        # not make them valid additive measures.
+        schema = schema or {}
+        if any(
+            str(column).strip().lower() == str(metric).strip().lower()
+            for column in (schema.get("category_columns", []) or [])
+        ):
+            return False
+
+        try:
+            meta = store.get_meta(dataset_id)
+            df = meta.get("df") if meta else None
+
+            if df is not None:
+                actual_column = next(
+                    (
+                        col for col in df.columns
+                        if str(col).strip().lower()
+                        == str(metric).strip().lower()
+                    ),
+                    None,
+                )
+
+                if actual_column is not None:
+                    return pd.api.types.is_numeric_dtype(
+                        df[actual_column]
+                    )
+
+        except Exception as exc:
+            logger.debug("Metric dtype inspection skipped: %s", exc)
+
+        metric_columns = schema.get("metric_columns", []) or []
+
+        return any(
+            str(col).strip().lower() == str(metric).strip().lower()
+            for col in metric_columns
+        )
+
 
 
     # =====================================================
@@ -922,7 +971,7 @@ class SQLGeneratorAgent:
 
 
 
-                        value_lower = value_str.lower()
+                        value_lower = value_str.strip().rstrip(".,!?;:").casefold()
 
 
 
@@ -932,7 +981,7 @@ class SQLGeneratorAgent:
 
                             if (
 
-                                str(actual_value).strip().lower()
+                                str(actual_value).strip().rstrip(".,!?;:").casefold()
 
                                 == value_lower
 
@@ -1210,7 +1259,7 @@ class SQLGeneratorAgent:
 
 
 
-            if operator == "IN":
+            if operator in {"IN", "NOT IN"}:
 
 
 
@@ -1280,7 +1329,7 @@ class SQLGeneratorAgent:
 
                     conditions.append(
 
-                        f"{column_sql} IN "
+                        f"{column_sql} {operator} "
 
                         f"({value_sql})"
 
@@ -1482,92 +1531,30 @@ class SQLGeneratorAgent:
 
 
 
-    def _filters_present(
-
-        self,
-
-        sql: str,
-
-        filters,
-
-        schema
-
-    ) -> bool:
-
-
-
+    def _filters_present(self, sql: str, filters, schema, dataset_id) -> bool:
+        """Confirm every parsed filter expression appears in the WHERE clause."""
         if not filters:
-
             return True
 
+        where_match = re.search(
+            r"\bWHERE\b(.*?)(?=\bGROUP\s+BY\b|\bORDER\s+BY\b|\bLIMIT\b|$)",
+            str(sql),
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if not where_match:
+            return False
 
-
-        sql_lower = str(
-
-            sql
-
-        ).lower()
-
-
-
+        where_clause = re.sub(r"\s+", " ", where_match.group(1)).strip().lower()
         for item in filters:
-
-
-
-            if not isinstance(
-
-                item,
-
-                dict
-
-            ):
-
+            if not isinstance(item, dict) or not item.get("column"):
                 continue
-
-
-
-            column = item.get(
-
-                "column"
-
-            )
-
-
-
-            if not column:
-
-                continue
-
-
-
-            column = self._resolve_dimension(
-
-                column,
-
-                schema
-
-            )
-
-
-
-            column_lower = str(
-
-                column
-
-            ).lower()
-
-
-
-            if column_lower not in sql_lower:
-
-
-
+            expected = self._build_filters([item], schema, dataset_id)
+            if not expected:
                 return False
-
-
-
+            expression = re.sub(r"\s+", " ", expected[5:]).strip().lower()
+            if expression not in where_clause:
+                return False
         return True
-
 
 
     # =====================================================
@@ -1575,7 +1562,6 @@ class SQLGeneratorAgent:
     # GENERATE
 
     # =====================================================
-
 
 
     async def generate(
@@ -1641,6 +1627,24 @@ class SQLGeneratorAgent:
             )
 
         )
+
+        if intent_type == "trend":
+            q = str(question or "").lower()
+            granularity_patterns = (
+                ("quarter", r"\bquarter(?:ly)?\b"),
+                ("month", r"\bmonth(?:ly)?\b"),
+                ("week", r"\bweek(?:ly)?\b"),
+                ("year", r"\byears?\b|\byearly\b|\bannual(?:ly)?\b"),
+                ("day", r"\bdaily\b|\bby day\b"),
+            )
+            parsed_intent["trend_granularity"] = next(
+                (
+                    granularity
+                    for granularity, pattern in granularity_patterns
+                    if re.search(pattern, q)
+                ),
+                "day",
+            )
 
 
 
@@ -2089,6 +2093,102 @@ class SQLGeneratorAgent:
         parsed_intent["filters"] = filters
 
 
+        if intent_type == "detail":
+            where_sql = self._build_filters(filters, schema, dataset_id)
+            try:
+                limit = max(1, min(int(parsed_intent.get("limit") or 100), 500))
+            except (TypeError, ValueError):
+                limit = 100
+            sql = f"SELECT * FROM {table_name}\n{where_sql}\nLIMIT {limit}"
+            logger.info("SQL generated using deterministic filtered-row semantics")
+            return self.validator.validate(sql)
+
+
+        # Deterministic HR attrition profile: show the employee population,
+        # leavers, and rate for each requested demographic/work dimension.
+        asks_hr_attrition_analysis = (
+            "attrition" in question_lower
+            and bool(dimensions)
+            and not asks_attrition_comparison
+            and not asks_who_left
+            and parsed_intent.get("semantic_operation") != "binary_rate"
+        )
+        if asks_hr_attrition_analysis:
+            attrition_column = next(
+                (
+                    str(value).strip()
+                    for key, value in schema.items()
+                    if isinstance(value, str)
+                    and value.strip()
+                    and (
+                        key.lower() == "attrition_column"
+                        or value.strip().lower() == "attrition"
+                    )
+                ),
+                None,
+            )
+            if not attrition_column:
+                try:
+                    meta = store.get_meta(dataset_id)
+                    df = meta.get("df") if meta else None
+                    if df is not None:
+                        attrition_column = next(
+                            (
+                                str(column)
+                                for column in df.columns
+                                if str(column).strip().lower() == "attrition"
+                            ),
+                            None,
+                        )
+                except Exception as exc:
+                    logger.debug("Dataset attrition inspection skipped: %s", exc)
+
+            if attrition_column:
+                # Preserve explicit Attrition filters along with all other
+                # parsed filters; user-requested scope must not be discarded.
+                parsed_intent["filters"] = filters
+                resolved_dims = list(dict.fromkeys(
+                    self._resolve_dimension(d, schema) for d in dimensions if d
+                ))
+                dim_sql = ", ".join(
+                    self._quote_identifier(d) for d in resolved_dims
+                )
+                attrition_sql = self._quote_identifier(attrition_column)
+                where_sql = self._build_filters(filters, schema, dataset_id)
+                select_dims = f"{dim_sql},\n    " if dim_sql else ""
+                group_sql = f"GROUP BY {dim_sql}" if dim_sql else ""
+                order_sql = "ORDER BY attrition_rate DESC" if dim_sql else ""
+                limit = parsed_intent.get("limit", 10) or 10
+                try:
+                    limit = max(1, min(int(limit), 100))
+                except (TypeError, ValueError):
+                    limit = 10
+                sql = f"""
+SELECT
+    {select_dims}COUNT(*) AS total_employees,
+    SUM(
+        CASE
+            WHEN LOWER(TRIM(CAST({attrition_sql} AS VARCHAR))) = 'yes'
+            THEN 1
+            ELSE 0
+        END
+    ) AS employees_left,
+    100.0 * SUM(
+        CASE
+            WHEN LOWER(TRIM(CAST({attrition_sql} AS VARCHAR))) = 'yes'
+            THEN 1
+            ELSE 0
+        END
+    )
+        / NULLIF(COUNT(*), 0) AS attrition_rate
+FROM {table_name}
+{where_sql}
+{group_sql}
+{order_sql}
+LIMIT {limit}
+""".strip()
+                return self.validator.validate(sql)
+
 
         # -------------------------------------------------
 
@@ -2129,6 +2229,17 @@ class SQLGeneratorAgent:
 
             rate_column_sql = self._quote_identifier(rate_column)
             positive_value_sql = self._quote_value(positive_value)
+            is_positive_sql = (
+                f"LOWER(TRIM(CAST({rate_column_sql} AS VARCHAR))) = "
+                f"LOWER(TRIM(CAST({positive_value_sql} AS VARCHAR)))"
+            )
+
+            # Preserve all parsed filters.
+            where_sql = self._build_filters(
+                filters,
+                schema,
+                dataset_id
+            )
 
             if rate_dimensions:
                 dimension_sql = ", ".join(
@@ -2141,12 +2252,13 @@ SELECT
     {dimension_sql},
     100.0 * SUM(
         CASE
-            WHEN {rate_column_sql} = {positive_value_sql}
+            WHEN {is_positive_sql}
             THEN 1
             ELSE 0
         END
     ) / NULLIF(COUNT(*), 0) AS attrition_rate
 FROM {table_name}
+{where_sql}
 GROUP BY {dimension_sql}
 ORDER BY attrition_rate {direction}
 LIMIT {limit}
@@ -2156,12 +2268,13 @@ LIMIT {limit}
 SELECT
     100.0 * SUM(
         CASE
-            WHEN {rate_column_sql} = {positive_value_sql}
+            WHEN {is_positive_sql}
             THEN 1
             ELSE 0
         END
     ) / NULLIF(COUNT(*), 0) AS attrition_rate
 FROM {table_name}
+{where_sql}
 LIMIT 1
 """.strip()
 
@@ -2177,9 +2290,20 @@ LIMIT 1
 
             return sql
 
+        # Trend SQL uses a single deterministic date expression in SELECT,
+        # GROUP BY, and ORDER BY. This avoids invalid LLM SQL that selects a raw
+        # date while grouping by extracted month/year parts.
+        if intent_type == "trend":
+            sql = self._template_sql(
+                parsed_intent,
+                table_name,
+                schema,
+                dataset_id,
+            )
+            return self.validator.validate(sql)
+
 
         # PROMPT
-
         # -------------------------------------------------
 
 
@@ -2348,6 +2472,23 @@ Return SQL only.
 
             )
 
+            # Guard the LLM path against numeric aggregates on categorical columns.
+            metric = parsed_intent.get("metric")
+            aggregation = str(parsed_intent.get("aggregation", "")).lower()
+            if (
+                metric
+                and metric != "*"
+                and aggregation in {"sum", "avg", "min", "max"}
+                and not self._is_numeric_metric(dataset_id, metric, schema)
+            ):
+                logger.warning(
+                    "Non-numeric metric detected for %s. Using deterministic template.",
+                    aggregation,
+                )
+                sql = self._template_sql(
+                    parsed_intent, table_name, schema, dataset_id
+                )
+
 
 
             logger.info(
@@ -2369,13 +2510,10 @@ Return SQL only.
 
 
             if not self._filters_present(
-
                 sql,
-
                 filters,
-
-                schema
-
+                schema,
+                dataset_id,
             ):
 
 
@@ -2819,67 +2957,35 @@ Return SQL only.
 
 
 
-            safe_metric = (
-
-                self._quote_identifier(
-
-                    metric
-
+            if aggregation in {"sum", "avg", "min", "max"} and not self._is_numeric_metric(
+                dataset_id, metric, schema
+            ):
+                logger.info(
+                    "Replacing %s on non-numeric metric %s with COUNT",
+                    aggregation,
+                    metric,
                 )
-
-            )
-
-
-
-            allowed = {
-
-
-
-                "sum": "SUM",
-
-                "avg": "AVG",
-
-                "min": "MIN",
-
-                "max": "MAX",
-
-                "count": "COUNT",
+                aggregation = "count"
+                metric_sql = (
+                    "COUNT(*)" if metric == "*"
+                    else f"COUNT({self._quote_identifier(metric)})"
+                )
+                alias = "total_count"
+            else:
+                safe_metric = self._quote_identifier(metric)
 
 
 
-            }
-
-
-
-            function = allowed.get(
-
-                aggregation,
-
-                "SUM"
-
-            )
-
-
-
-            metric_sql = (
-
-                f"{function}("
-
-                f"{safe_metric}"
-
-                f")"
-
-            )
-
-
-
-            alias = (
-
-                f"{aggregation}_"
-
-                f"{str(metric).replace(' ', '_')}"
-
-            )
+                allowed = {
+                    "sum": "SUM",
+                    "avg": "AVG",
+                    "min": "MIN",
+                    "max": "MAX",
+                    "count": "COUNT",
+                }
+                function = allowed.get(aggregation, "COUNT")
+                metric_sql = f"{function}({safe_metric})"
+                alias = f"{aggregation}_{str(metric).replace(' ', '_')}"
 
 
 
@@ -2915,25 +3021,12 @@ Return SQL only.
 
 
 
-        dimension = None
-
-
-
-        if dimensions:
-
-
-
-            dimension = (
-
-                self._resolve_dimension(
-
-                    dimensions[0],
-
-                    schema
-
-                )
-
-            )
+        resolved_dimensions = []
+        for value in dimensions:
+            resolved = self._resolve_dimension(value, schema)
+            if resolved and resolved != "*" and resolved not in resolved_dimensions:
+                resolved_dimensions.append(resolved)
+        dimension = resolved_dimensions[0] if resolved_dimensions else None
 
 
 
@@ -2946,68 +3039,70 @@ Return SQL only.
 
 
         if intent_type == "trend":
-
-
-
-            date_column = (
-
-                schema.get(
-
-                    "date_column"
-
-                )
-
-            )
-
-
-
+            date_column = schema.get("date_column")
             if not date_column:
+                raise ValueError("Trend requested but no date column was detected.")
 
-
-
-                raise ValueError(
-
-                    "Trend requested but no "
-
-                    "date column was detected."
-
-                )
-
-
-
-            date_sql = (
-
-                self._quote_identifier(
-
-                    date_column
-
-                )
-
+            date_sql = self._quote_identifier(date_column)
+            granularity = str(intent.get("trend_granularity", "day")).lower()
+            if granularity not in {"day", "week", "month", "quarter", "year"}:
+                granularity = "day"
+            date_text = f"CAST({date_sql} AS VARCHAR)"
+            date_formats = (
+                "%m/%d/%Y %I:%M:%S %p",
+                "%-m/%-d/%Y %I:%M:%S %p",
+                "%m/%d/%Y %H:%M:%S",
+                "%-m/%-d/%Y %H:%M:%S",
+                "%m/%d/%Y",
+                "%-m/%-d/%Y",
+                "%d/%m/%Y",
+                "%-d/%-m/%Y",
+                "%m-%d-%Y",
+                "%-m-%-d-%Y",
+                "%d-%m-%Y",
+                "%-d-%-m-%Y",
+                "%m/%d/%y",
+                "%-m/%-d/%y",
+                "%Y%m%d",
+            )
+            timestamp_expression = "COALESCE(\n        TRY_CAST("
+            timestamp_expression += f"{date_sql} AS TIMESTAMP),\n"
+            timestamp_expression += ",\n".join(
+                f"        TRY_STRPTIME({date_text}, '{date_format}')"
+                for date_format in date_formats
+            )
+            timestamp_expression += "\n    )"
+            date_expression = (
+                f"DATE_TRUNC('{granularity}', "
+                f"{timestamp_expression})"
             )
 
-
+            trend_dimensions = []
+            for value in resolved_dimensions:
+                if value != "*" and value != date_column and value not in trend_dimensions:
+                    trend_dimensions.append(value)
+            dimension_sql = [
+                self._quote_identifier(value) for value in trend_dimensions
+            ]
+            select_sql = ",\n    ".join(
+                [f"{date_expression} AS trend_period"] + dimension_sql
+            )
+            group_sql = ", ".join([date_expression] + dimension_sql)
+            try:
+                limit = max(1, min(int(intent.get("limit") or 100), 100))
+            except (TypeError, ValueError):
+                limit = 100
 
             return f"""
-
 SELECT
-
-    {date_sql},
-
+    {select_sql},
     {metric_sql} AS {alias}
-
 FROM {table}
-
 {where_sql}
-
-GROUP BY {date_sql}
-
-ORDER BY {date_sql} ASC
-
-LIMIT 100
-
+GROUP BY {group_sql}
+ORDER BY {date_expression} ASC
+LIMIT {limit}
 """.strip()
-
-
 
         # -------------------------------------------------
 
@@ -3050,14 +3145,8 @@ FROM {table}
 
 
 
-        dimension_sql = (
-
-            self._quote_identifier(
-
-                dimension
-
-            )
-
+        dimension_sql = ", ".join(
+            self._quote_identifier(value) for value in resolved_dimensions
         )
 
 

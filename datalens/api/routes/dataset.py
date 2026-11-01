@@ -131,7 +131,7 @@ async def get_schema(dataset_id: str):
         name=meta["name"],
         rows=meta["rows"],
         columns=meta["columns"],
-        schema=columns,
+        column_schema=columns,
         numeric_stats=numeric_stats,
     )
 

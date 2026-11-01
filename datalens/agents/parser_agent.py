@@ -1494,37 +1494,9 @@ Rules:
 
 
 
-        detected_dimension = (
-
-            self._dimension_from_question(
-
-                q,
-
-                schema
-
-            )
-
-        )
-
-
-
-        if (
-
-            detected_dimension
-
-            and detected_dimension
-
-            not in parsed["dimensions"]
-
-        ):
-
-
-
-            parsed["dimensions"].append(
-
-                detected_dimension
-
-            )
+        for detected_dimension in self._dimensions_from_question(q, schema):
+            if detected_dimension not in parsed["dimensions"]:
+                parsed["dimensions"].append(detected_dimension)
 
 
 
@@ -1672,29 +1644,7 @@ Rules:
 
 
 
-        if self._has_any(
-
-            q,
-
-            [
-
-                "trend",
-
-                "over time",
-
-                "monthly",
-
-                "daily",
-
-                "yearly",
-
-                "weekly",
-
-                "growth"
-
-            ]
-
-        ):
+        if self._is_trend_question(q, schema):
 
 
 
@@ -1877,6 +1827,27 @@ Rules:
         )
 
 
+
+        # Row-retrieval wording with explicit filters should return matching
+        # records instead of aggregating the filtered measure.
+        asks_for_rows = bool(
+            re.match(r"^\s*(?:find|list|show|display|retrieve|get)\b", q)
+        )
+        asks_for_aggregate = self._has_any(
+            q,
+            [
+                "sum", "total", "average", "avg", "mean", "count",
+                "maximum", "minimum", "highest", "lowest", "trend",
+                "over time", "growth", "compare", "comparison", "distribution",
+                "breakdown", "percentage", "percent", "rate",
+            ],
+        )
+        if asks_for_rows and parsed["filters"] and not asks_for_aggregate:
+            parsed["intent"] = "detail"
+            parsed["metric"] = "*"
+            parsed["aggregation"] = None
+            parsed["dimensions"] = []
+            parsed["order_by"] = None
 
         logger.info(
 
@@ -2781,6 +2752,64 @@ Rules:
 
     # =========================================================
 
+    def _dimensions_from_question(self, q: str, schema: dict) -> list:
+        """Return all schema columns explicitly named as grouping dimensions."""
+        dimensions = []
+
+        def add(column):
+            if column and column not in dimensions:
+                dimensions.append(column)
+
+        # Keep the existing semantic mappings, then discover additional
+        # requested fields from the grouping clause (e.g. age, gender, overtime).
+        add(self._dimension_from_question(q, schema))
+
+        grouping = re.search(
+            r"\b(?:by|across|per|for each|grouped by|broken down by)\b(.+)$",
+            q,
+        )
+        if not grouping:
+            return dimensions
+
+        grouping_text = grouping.group(1)
+        for column in self._all_schema_columns(schema):
+            readable = re.sub(r"[_-]+", " ", str(column).strip().lower())
+            if not readable:
+                continue
+            pattern = r"\b" + r"\s+".join(
+                re.escape(part) for part in readable.split()
+            ) + r"\b"
+            if re.search(pattern, grouping_text):
+                add(column)
+
+        # Include common HR semantic aliases when the physical column has an
+        # abbreviated or encoded name in the schema.
+        aliases = {
+            "age": ("age", "age group", "age band"),
+            "gender": ("gender", "sex"),
+            "overtime": ("overtime", "over time"),
+            "job_role": ("job role", "jobrole", "role"),
+            "marital_status": ("marital status", "marital"),
+        }
+        category_columns = schema.get("category_columns", []) or []
+        available = self._all_schema_columns(schema)
+        for key, terms in aliases.items():
+            physical = schema.get(f"{key}_column")
+            if not physical:
+                physical = next(
+                    (c for c in available if str(c).strip().lower().replace(" ", "_") == key),
+                    None,
+                )
+            if not physical and key in {str(c).lower() for c in category_columns}:
+                physical = next(c for c in category_columns if str(c).lower() == key)
+            if physical and any(
+                re.search(r"\b" + r"\s+".join(re.escape(p) for p in term.split()) + r"\b", grouping_text)
+                for term in terms
+            ):
+                add(physical)
+
+        return dimensions
+
 
 
     def _dimension_from_question(
@@ -3395,92 +3424,93 @@ Rules:
 
 
 
-        for column in (
-
-            self._all_schema_columns(
-
-                schema
-
+        def _column_match_pattern(column):
+            # Match physical names such as MonthlyIncome against natural
+            # language such as "monthly income", while retaining support for
+            # underscores, spaces, and hyphens in schema names.
+            spaced_name = re.sub(
+                r"(?<=[a-z0-9])(?=[A-Z])",
+                " ",
+                str(column).strip(),
             )
+            parts = [
+                re.escape(part)
+                for part in re.split(r"[\s_-]+", spaced_name)
+                if part
+            ]
+            return r"[\s_-]*".join(parts)
 
-        ):
+        schema_columns = self._all_schema_columns(schema)
+        all_column_patterns = [
+            rf"\b{_column_match_pattern(column)}\b"
+            for column in schema_columns
+        ]
+        next_column = "|".join(all_column_patterns) or r"(?!)"
+        next_operator = (
+            r"(?:not\s+in|not|in|is\s+not\s+null|is\s+null|is\s+not|"
+            r"between|like|>=|<=|!=|<>|=|>|<|equal\s+to|equals|is|"
+            r"after|before|at\s+least|at\s+most|greater\s+than|less\s+than)"
+        )
+        next_filter = rf"\s+and\s+(?:{next_column})\s*{next_operator}(?:\b|(?=\s))"
+        value_end = (
+            rf"(?={next_filter}|\s+(?:by|across|per|for each|grouped by)\b|[,;]|$)"
+        )
 
-
-
-            column_name = str(
-
-                column
-
+        for column in schema_columns:
+            column_name = str(column)
+            column_pattern = _column_match_pattern(column_name)
+            operator_pattern = (
+                r"(?P<operator>not\s+in|not|in|is\s+not\s+null|is\s+null|"
+                r"is\s+not|between|like|>=|<=|!=|<>|=|>|<|"
+                r"equal\s+to|equals|is|after|before|at\s+least|at\s+most|"
+                r"greater\s+than|less\s+than)"
             )
-
-
-
-            readable = (
-
-                column_name
-
-                .replace(
-
-                    "_",
-
-                    " "
-
-                )
-
-            )
-
-
-
-            pattern = (
-
-                rf"(?:"
-
-                rf"{re.escape(readable)}"
-
-                rf"|"
-
-                rf"{re.escape(column_name)}"
-
-                rf")"
-
-                rf"\s*(?:=|is|equals|equal to)\s*"
-
-                rf"([a-zA-Z0-9_.-]+)"
-
-            )
-
-
-
             match = re.search(
-
-                pattern,
-
-                q
-
+                rf"\b{column_pattern}\b\s*{operator_pattern}\s*",
+                q,
+                flags=re.IGNORECASE,
             )
+            if not match:
+                continue
 
+            operator_text = re.sub(r"\s+", " ", match.group("operator").lower())
+            if operator_text in {"is null", "is not null"}:
+                operator = "IS" if operator_text == "is null" else "IS NOT"
+                value = None
+            else:
+                remainder = q[match.end():]
+                if operator_text == "between":
+                    value_match = re.match(
+                        rf"\s*([^,;]+?\s+and\s+[^,;]+?){value_end}",
+                        remainder,
+                    )
+                else:
+                    value_match = re.match(
+                        rf"\s*(?:'([^']*)'|\"([^\"]*)\"|([^,;]+?)){value_end}",
+                        remainder,
+                    )
+                if not value_match:
+                    continue
+                if operator_text == "between":
+                    bounds = re.split(r"\s+and\s+", value_match.group(1), maxsplit=1)
+                    if len(bounds) != 2:
+                        continue
+                    value = [
+                        part.strip().strip("'\"").rstrip(".,!?;:")
+                        for part in bounds
+                    ]
+                else:
+                    value = next((group for group in value_match.groups() if group is not None), None)
+                    if value is not None and value_match.group(3) is not None:
+                        value = value.strip().rstrip(".,!?;:")
+                operator = {
+                    "equal to": "=", "equals": "=", "is": "=",
+                    "not": "!=",
+                    "after": ">", "greater than": ">", "at least": ">=",
+                    "before": "<", "less than": "<", "at most": "<=",
+                }.get(operator_text, operator_text.upper() if operator_text in {"like", "between"} else operator_text)
 
-
-            if match:
-
-
-
-                filters.append({
-
-                    "column":
-
-                        column,
-
-                    "operator":
-
-                        "=",
-
-                    "value":
-
-                        match.group(1)
-
-                })
-
+            filters.append({"column": column, "operator": operator, "value": value})
 
 
         return filters
@@ -3545,7 +3575,15 @@ Rules:
 
             "in",
 
-            "not in"
+            "not in",
+
+            "between",
+
+            "like",
+
+            "is",
+
+            "is not"
 
         }
 
@@ -3629,16 +3667,15 @@ Rules:
 
 
 
-            value = item.get(
+            value = item.get("value")
 
-                "value"
+            if operator in {"is", "is not"}:
+                if value is not None and str(value).strip().lower() != "null":
+                    operator = "=" if operator == "is" else "!="
+                else:
+                    value = None
 
-            )
-
-
-
-            if value is None:
-
+            if value is None and operator not in {"is", "is not"}:
                 continue
 
 
@@ -3739,7 +3776,7 @@ Rules:
 
                         current["value"]
 
-                    ).lower()
+                    ).strip().rstrip(".,!?;:").casefold()
 
                     ==
 
@@ -3747,7 +3784,7 @@ Rules:
 
                         new_filter["value"]
 
-                    ).lower()
+                    ).strip().rstrip(".,!?;:").casefold()
 
                 )
 
@@ -4047,33 +4084,7 @@ Rules:
 
 
 
-        dimensions = []
-
-
-
-        dimension = (
-
-            self._dimension_from_question(
-
-                q,
-
-                schema
-
-            )
-
-        )
-
-
-
-        if dimension:
-
-
-
-            dimensions.append(
-
-                dimension
-
-            )
+        dimensions = self._dimensions_from_question(q, schema)
 
 
 
@@ -4205,27 +4216,7 @@ Rules:
 
 
 
-        elif self._has_any(
-
-            q,
-
-            [
-
-                "trend",
-
-                "over time",
-
-                "monthly",
-
-                "daily",
-
-                "yearly",
-
-                "weekly"
-
-            ]
-
-        ):
+        elif self._is_trend_question(q, schema):
 
 
 
@@ -4579,6 +4570,27 @@ Rules:
 
         )
 
+
+
+    @staticmethod
+    def _is_trend_question(q: str, schema: dict) -> bool:
+        explicit_trend_terms = (
+            "trend",
+            "over time",
+            "growth",
+            "year over year",
+            "year-over-year",
+            "month over month",
+            "month-over-month",
+        )
+        if any(term in q for term in explicit_trend_terms):
+            return True
+
+        # A periodic adjective can be part of a metric name, e.g. "monthly
+        # income". Infer a trend from it only when a date field is available.
+        return bool(schema.get("date_column")) and any(
+            term in q for term in ("monthly", "daily", "yearly", "weekly")
+        )
 
 
     @staticmethod

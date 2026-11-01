@@ -37,10 +37,7 @@ class InsightAgent:
                     "a numeric measure to summarize."
                 )
 
-            metric_col = self._choose_metric(
-                df,
-                numeric_columns
-            )
+            metric_col = self._choose_metric(df, numeric_columns)
 
             # -------------------------------------------------
             # SINGLE VALUE RESULT
@@ -108,6 +105,13 @@ class InsightAgent:
             # TOP PERFORMER
             # -------------------------------------------------
 
+            additive_metric = self._is_additive_metric(metric_col)
+            can_calculate_contribution = (
+                additive_metric
+                and total > 0
+                and bool((values >= 0).all())
+            )
+
             if entity_col:
 
                 top_index = (
@@ -130,10 +134,6 @@ class InsightAgent:
                     ]
                 )
 
-                contribution = (
-                    top_value / total * 100
-                ) if total else 0
-
                 entity = self._friendly_entity(
                     entity_col
                 )
@@ -144,16 +144,18 @@ class InsightAgent:
                     )
                 )
 
-                insights.append(
-                    f"Top {entity}: {top_name} "
-                    f"generated "
+                top_insight = (
+                    f"Top {entity}: {top_name} had "
                     f"{self._format(top_value, metric_col)} "
-                    f"in {metric_name}, contributing "
-                    f"{contribution:.1f}% of the total."
+                    f"for {metric_name}"
                 )
+                if can_calculate_contribution:
+                    contribution = top_value / total * 100
+                    top_insight += f", representing {contribution:.1f}% of the total"
+                insights.append(top_insight + ".")
 
                 # Top 3
-                if len(df) >= 3:
+                if len(df) >= 3 and can_calculate_contribution:
 
                     top3 = float(
                         pd.to_numeric(
@@ -275,6 +277,12 @@ class InsightAgent:
             "count",
         ]
 
+        # Prefer explicit aggregate aliases before domain-specific raw metric names.
+        for col in numeric_columns:
+            name = str(col).strip().lower()
+            if name.startswith(("total_", "sum_", "avg_", "count_")):
+                return col
+
         for preferred_name in preferred:
 
             for col in numeric_columns:
@@ -282,7 +290,25 @@ class InsightAgent:
                 if str(col).lower() == preferred_name:
                     return col
 
-        return numeric_columns[-1]
+        dimension_names = {
+            "year", "month", "quarter", "day", "week", "hour",
+            "index", "row_number", "ordinal",
+        }
+        measures = [
+            col for col in numeric_columns
+            if str(col).strip().lower() not in dimension_names
+            and not str(col).strip().lower().endswith(("_id", "_key", "_index"))
+        ]
+        return measures[0] if measures else numeric_columns[0]
+
+    @staticmethod
+    def _is_additive_metric(column):
+        name = str(column).strip().lower()
+        non_additive_tokens = (
+            "avg", "average", "mean", "rate", "percent", "percentage",
+            "ratio", "min", "minimum", "max", "maximum", "median",
+        )
+        return not any(token in name for token in non_additive_tokens)
 
     # -----------------------------------------------------
     # ENTITY
@@ -294,12 +320,23 @@ class InsightAgent:
         metric_col
     ):
 
+        temporal_names = {
+            "date", "datetime", "timestamp", "time", "year", "month",
+            "quarter", "day", "week", "order_date", "created_at",
+            "updated_at", "period",
+        }
         candidates = [
             col
             for col in df.columns
             if col != metric_col
             and not pd.api.types.is_numeric_dtype(
                 df[col]
+            )
+            and not pd.api.types.is_datetime64_any_dtype(df[col])
+            and str(col).strip().lower() not in temporal_names
+            and not any(
+                token in str(col).strip().lower()
+                for token in ("date", "timestamp", "datetime")
             )
         ]
 
@@ -360,22 +397,6 @@ class InsightAgent:
         value,
         column
     ):
-
-        name = str(column).lower()
-
-        if any(
-            word in name
-            for word in [
-                "sales",
-                "revenue",
-                "profit",
-                "amount",
-                "cost",
-                "deposit",
-                "billing",
-            ]
-        ):
-
-            return f"₹{value:,.2f}"
-
+        # Keep values currency-neutral because datasets can use different units
+        # and currencies, and the query result does not carry reliable currency metadata.
         return f"{value:,.2f}"

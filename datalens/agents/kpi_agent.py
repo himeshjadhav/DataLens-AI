@@ -22,6 +22,8 @@ class KPIAgent:
         if df is None or df.empty:
             return []
 
+        parsed = parsed or {}
+
         try:
 
             # =================================================
@@ -35,17 +37,13 @@ class KPIAgent:
 
             if parsed.get("semantic_operation") == "binary_rate":
 
-                rate_col = "attrition_rate"
-                if rate_col not in df.columns:
-                    rate_candidates = [
-                        c for c in df.columns
-                        if "rate" in str(c).lower()
-                    ]
-                    rate_col = (
-                        rate_candidates[0]
-                        if rate_candidates
-                        else None
-                    )
+                rate_col = next(
+                    (c for c in df.columns if "rate" in str(c).lower()),
+                    None,
+                )
+                rate_label = str(parsed.get("rate_label") or "Rate").strip()
+                if not rate_label.lower().endswith("rate"):
+                    rate_label = f"{rate_label} Rate"
 
                 if rate_col is not None:
                     rate_values = pd.to_numeric(
@@ -76,22 +74,13 @@ class KPIAgent:
                     ):
                         value = rate_values.iloc[0]
                         if pd.notna(value):
-                            label = (
-                                "Highest Attrition Rate"
-                                if direction == "DESC"
-                                else "Lowest Attrition Rate"
+                            is_top = intent_type == "top_n" or (
+                                intent_type != "bottom_n" and direction == "DESC"
                             )
+                            label = f"{'Highest' if is_top else 'Lowest'} {rate_label}"
                             entity_label = (
-                                "Top Department"
-                                if dimension_col == "department"
-                                else (
-                                    "Top "
-                                    + str(dimension_col)
-                                    .replace("_", " ")
-                                    .title()
-                                )
-                                if dimension_col
-                                else "Selected Group"
+                                ("Top " if is_top else "Bottom ") + self._friendly_entity(dimension_col)
+                                if dimension_col else "Selected Group"
                             )
 
                             entity_value = (
@@ -128,7 +117,7 @@ class KPIAgent:
 
                         kpis = [
                             {
-                                "label": "Highest Attrition Rate",
+                                "label": f"Highest {rate_label}",
                                 "value": round(
                                     float(valid_rates.max()),
                                     2
@@ -147,14 +136,14 @@ class KPIAgent:
 
                         kpis.extend([
                             {
-                                "label": "Average Attrition Rate",
+                                "label": f"Unweighted Mean Group {rate_label}",
                                 "value": round(
                                     float(valid_rates.mean()),
                                     2
                                 ),
                             },
                             {
-                                "label": "Lowest Attrition Rate",
+                                "label": f"Lowest {rate_label}",
                                 "value": round(
                                     float(valid_rates.min()),
                                     2
@@ -170,8 +159,6 @@ class KPIAgent:
             # =================================================
             # QUERY CONTEXT
             # =================================================
-
-            parsed = parsed or {}
 
             aggregation = str(
                 parsed.get("aggregation", "")
@@ -210,9 +197,11 @@ class KPIAgent:
             if len(df.columns) > 0:
 
                 # If parsed metric is directly present
-                if metric_from_query in df.columns:
-
-                    metric_col = metric_from_query
+                metric_col = next(
+                    (col for col in numeric_columns
+                     if str(col).lower() == str(metric_from_query).lower()),
+                    None,
+                )
 
             # Second preference:
             # identify aggregation result column
@@ -262,6 +251,13 @@ class KPIAgent:
 
                     if metric_col is not None:
                         break
+
+            if metric_col is None:
+                metric_col = next(
+                    (col for col in numeric_columns
+                     if str(col).lower().startswith(("total_", "sum_", "avg_", "average_", "count_"))),
+                    None,
+                )
 
             # Third preference:
             # existing intelligent metric selection
@@ -478,7 +474,7 @@ class KPIAgent:
 
                 kpis.append({
                     "label": (
-                        f"Average Average "
+                        f"Average "
                         f"{metric_name}"
                     ),
                     "value": round(
@@ -930,7 +926,16 @@ class KPIAgent:
 
                     return col
 
-        return numeric_columns[-1]
+        dimension_names = {
+            "year", "month", "quarter", "day", "week", "hour",
+            "index", "row_number", "ordinal",
+        }
+        metric_candidates = [
+            col for col in numeric_columns
+            if str(col).strip().lower() not in dimension_names
+            and not str(col).strip().lower().endswith(("_id", "_key", "_index"))
+        ]
+        return metric_candidates[0] if metric_candidates else numeric_columns[0]
 
     # =========================================================
     # FIND ENTITY / DIMENSION
@@ -994,15 +999,21 @@ class KPIAgent:
 
                     return col
 
-        # Then find any other column
-        # that is not the metric.
+        # Avoid selecting temporal fields as entity labels. Prefer an
+        # unrecognized categorical field; explicit parsed dimensions are
+        # resolved by generate() before reaching this fallback.
 
         for col in df.columns:
 
             if col == metric_col:
                 continue
 
-            return col
+            name = str(col).strip().lower()
+            if any(token in name for token in ("date", "time", "timestamp", "period")):
+                continue
+
+            if not pd.api.types.is_numeric_dtype(df[col]):
+                return col
 
         return None
 

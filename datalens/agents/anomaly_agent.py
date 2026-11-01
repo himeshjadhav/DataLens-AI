@@ -40,6 +40,8 @@ class AnomalyAgent:
                 df,
                 numeric_columns
             )
+            if metric_col is None:
+                return []
 
             values = pd.to_numeric(
                 df[metric_col],
@@ -48,7 +50,8 @@ class AnomalyAgent:
 
             clean_values = values.dropna()
 
-            if len(clean_values) < 3:
+            # Very small result sets do not provide a stable anomaly baseline.
+            if len(clean_values) < 5:
                 return []
 
             # =====================================================
@@ -103,7 +106,7 @@ class AnomalyAgent:
             # DETECT ANOMALIES
             # =====================================================
 
-            for index, value in values.items():
+            for position, (index, value) in enumerate(values.items()):
 
                 if pd.isna(value):
                     continue
@@ -126,15 +129,16 @@ class AnomalyAgent:
                 # -------------------------------------------------
 
                 iqr_anomaly = (
-                    value < lower_bound
-                    or value > upper_bound
+                    iqr > 0
+                    and len(clean_values) >= 8
+                    and (value < lower_bound or value > upper_bound)
                 )
 
                 # -------------------------------------------------
                 # ANOMALY DECISION
                 # -------------------------------------------------
 
-                if abs_z > 2 or iqr_anomaly:
+                if abs_z >= 3 or iqr_anomaly:
 
                     # -------------------------------------------------
                     # ENTITY
@@ -142,12 +146,7 @@ class AnomalyAgent:
 
                     if entity_col:
 
-                        entity = str(
-                            df.loc[
-                                index,
-                                entity_col
-                            ]
-                        )
+                        entity = str(df.iloc[position][entity_col])
 
                     else:
 
@@ -183,29 +182,30 @@ class AnomalyAgent:
                     # DEVIATION
                     # -------------------------------------------------
 
-                    if mean != 0:
-
-                        deviation_pct = (
-                            abs(
-                                (value - mean)
-                                / mean
-                            ) * 100
-                        )
-
-                    else:
-
-                        deviation_pct = 0
+                    deviation = abs(value - mean)
+                    deviation_pct = (
+                        deviation / abs(mean) * 100
+                        if mean > 0
+                        else None
+                    )
 
                     # -------------------------------------------------
                     # EXPLANATION
                     # -------------------------------------------------
 
+                    if deviation_pct is None:
+                        deviation_text = (
+                            f"which differs from the average by {deviation:,.2f}. "
+                            "A percentage deviation is unavailable because the baseline "
+                            "average is zero or negative."
+                        )
+                    else:
+                        deviation_text = (
+                            f"which is {deviation_pct:.1f}% away from the average."
+                        )
                     explanation = (
-                        f"{entity} has a {direction.lower()} "
-                        f"{metric_col} value of "
-                        f"{value:,.2f}, which is "
-                        f"{deviation_pct:.1f}% away from "
-                        f"the average."
+                        f"{entity} has a {direction.lower()} {metric_col} value of "
+                        f"{value:,.2f}, {deviation_text}"
                     )
 
                     # -------------------------------------------------
@@ -231,9 +231,10 @@ class AnomalyAgent:
 
                         "severity": severity,
 
-                        "deviation_pct": round(
-                            deviation_pct,
-                            2
+                        "deviation_pct": (
+                            round(deviation_pct, 2)
+                            if deviation_pct is not None
+                            else None
                         ),
 
                         "explanation": explanation,
@@ -329,7 +330,26 @@ class AnomalyAgent:
 
                     return col
 
-        return numeric_columns[-1]
+        for col in numeric_columns:
+            if str(col).strip().lower().startswith(
+                ("total_", "sum_", "avg_", "average_", "count_")
+            ):
+                return col
+
+        dimension_names = {
+            "year", "month", "quarter", "day", "week", "hour",
+            "index", "row_number", "ordinal",
+        }
+        metric_candidates = [
+            col for col in numeric_columns
+            if str(col).strip().lower() not in dimension_names
+            and not str(col).strip().lower().endswith(("_id", "_key", "_index"))
+            and not any(
+                token in str(col).strip().lower()
+                for token in ("date", "time", "timestamp")
+            )
+        ]
+        return metric_candidates[0] if metric_candidates else None
 
     # =============================================================
     # ENTITY DETECTION
@@ -391,7 +411,7 @@ class AnomalyAgent:
 
                         return col
 
-        # Fallback to first categorical column
+        # Fallback to a non-temporal categorical field.
 
         for col in df.columns:
 
@@ -401,6 +421,14 @@ class AnomalyAgent:
             if not pd.api.types.is_numeric_dtype(
                 df[col]
             ):
+                if pd.api.types.is_datetime64_any_dtype(df[col]):
+                    continue
+                name = str(col).strip().lower()
+                if any(
+                    token in name
+                    for token in ("date", "time", "timestamp", "period")
+                ):
+                    continue
 
                 return col
 

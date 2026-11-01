@@ -229,19 +229,8 @@ class SemanticQueryEnricher:
 
             result["rate_label"] = "Attrition Rate"
 
-            # An overall rate must use all eligible rows as its denominator.
-            # Remove filters on the attrition column (e.g. attrition='Yes')
-            # while preserving other filters such as department or job role.
-            existing_filters = result.get("filters", []) or []
-            result["filters"] = [
-                item
-                for item in existing_filters
-                if not (
-                    isinstance(item, dict)
-                    and str(item.get("column", "")).strip().lower()
-                    == str(attrition_column).strip().lower()
-                )
-            ]
+            # Keep explicit filters, including Attrition filters, so semantic
+            # enrichment does not silently change the requested population.
 
             # Reconstruct dimensions from the actual wording instead of
 
@@ -307,9 +296,11 @@ class SemanticQueryEnricher:
 
     def _is_retention_question(cls, q: str, schema: dict) -> bool:
 
-        domain = str(schema.get("domain", "")).lower()
+        domain = re.sub(r"[^a-z0-9]+", "", str(schema.get("domain", "")).lower())
 
-        if domain and domain != "hr":
+        if domain and domain not in {
+            "hr", "humanresources", "humanresource", "peopleanalytics", "humancapital"
+        }:
 
             return False
 
@@ -344,6 +335,12 @@ class SemanticQueryEnricher:
     def _retention_dimensions(cls, q: str, parsed: dict, schema: dict, rate_column=None):
 
         category_columns = schema.get("category_columns", []) or []
+        candidates = cls._dimension_columns(schema)
+        grouping = re.search(
+            r"\b(?:by|across|per|for each|grouped by|broken down by)\b(.+)$",
+            q,
+        )
+        eligible_columns = candidates if grouping else category_columns
 
         dimensions = []
 
@@ -367,7 +364,7 @@ class SemanticQueryEnricher:
 
 
 
-        for column in category_columns:
+        for column in eligible_columns:
 
             if rate_column and str(column).lower() == str(rate_column).lower():
 
@@ -389,7 +386,7 @@ class SemanticQueryEnricher:
 
             if (
 
-                dimension in category_columns
+                dimension in eligible_columns
 
                 and (not rate_column or str(dimension).lower() != str(rate_column).lower())
 
@@ -415,50 +412,66 @@ class SemanticQueryEnricher:
 
         # Keep broad comparisons manageable.
 
-        return dimensions[:2]
+        return dimensions
 
 
 
     @staticmethod
-
     def _dimensions_mentioned_in_question(q: str, schema: dict, exclude=()):
-
-        """Return only schema dimensions explicitly mentioned by the user."""
-
+        """Find explicitly requested categorical or numeric grouping columns."""
         dimensions = []
-
         excluded = {str(value).lower() for value in exclude}
+        candidates = SemanticQueryEnricher._dimension_columns(schema)
+        grouping = re.search(
+            r"\b(?:by|across|per|for each|grouped by|broken down by)\b(.+)$",
+            q,
+        )
+        search_text = grouping.group(1) if grouping else q
 
-        for column in schema.get("category_columns", []) or []:
-
+        aliases = {
+            "jobrole": ("job role", "jobrole"),
+            "maritalstatus": ("marital status", "maritalstatus"),
+            "businesstravel": ("business travel", "businesstravel"),
+            "agegroup": ("age group", "age band"),
+        }
+        for column in candidates:
             if str(column).lower() in excluded:
-
                 continue
-
-            readable = str(column).lower().replace("_", " ")
-
-            aliases = {
-
-                "jobrole": ("job role", "jobrole"),
-
-                "maritalstatus": ("marital status", "maritalstatus"),
-
-                "businesstravel": ("business travel", "businesstravel"),
-
-            }.get(
-
-                str(column).lower().replace("_", ""),
-
-                (readable,),
-
+            normalized = str(column).lower().replace("_", " ").replace("-", " ")
+            terms = aliases.get(
+                re.sub(r"[^a-z0-9]", "", str(column).lower()),
+                (normalized,),
             )
-
-            if any(re.search(rf"\b{re.escape(alias)}\b", q) for alias in aliases):
-
+            if any(
+                re.search(rf"\b{re.escape(term)}\b", search_text)
+                for term in terms
+            ):
                 dimensions.append(column)
-
         return dimensions
 
+    @staticmethod
+    def _dimension_columns(schema: dict) -> list:
+        """Collect available categorical and numeric columns for grouping."""
+        columns = []
+        for key in ("category_columns", "metric_columns"):
+            values = schema.get(key, []) or []
+            if isinstance(values, str):
+                values = [values]
+            for value in values:
+                if isinstance(value, str) and value.strip() and not any(
+                    str(existing).lower() == value.strip().lower()
+                    for existing in columns
+                ):
+                    columns.append(value.strip())
+
+        for key, value in schema.items():
+            if key.endswith("_column") and isinstance(value, str) and value.strip():
+                if not any(
+                    str(existing).lower() == value.strip().lower()
+                    for existing in columns
+                ):
+                    columns.append(value.strip())
+        return columns
 
 
     @staticmethod

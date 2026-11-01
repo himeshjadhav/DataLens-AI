@@ -6,26 +6,13 @@ import Dashboard from "./pages/Dashboard";
 
 function App() {
 
-  const [darkMode, setDarkMode] =
-    useState(true);
-
-  // ───────────────── LOAD THEME ─────────────────
-
-  useEffect(() => {
-
-    const savedTheme =
-      localStorage.getItem("theme");
-
-    if (savedTheme === "light") {
-
-      setDarkMode(false);
-
-    } else {
-
-      setDarkMode(true);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem("theme") !== "light";
+    } catch {
+      return true;
     }
-
-  }, []);
+  });
 
   // ───────────────── APPLY THEME ─────────────────
 
@@ -56,10 +43,14 @@ function App() {
       );
     }
 
-    localStorage.setItem(
-      "theme",
-      darkMode ? "dark" : "light"
-    );
+    try {
+      localStorage.setItem(
+        "theme",
+        darkMode ? "dark" : "light"
+      );
+    } catch {
+      // Theme remains active for this session when storage is unavailable.
+    }
 
   }, [darkMode]);
 

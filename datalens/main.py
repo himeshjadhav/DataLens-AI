@@ -5,10 +5,11 @@ Main FastAPI application entry point
 
 from pathlib import Path
 from contextlib import asynccontextmanager
+import os
 
 import uvicorn
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, FileResponse
@@ -30,14 +31,6 @@ async def lifespan(app: FastAPI):
 
     logger.info(
         "🚀 DataLens AI Platform starting up..."
-    )
-
-    logger.info(
-        "✅ Multi-agent pipeline ready"
-    )
-
-    logger.info(
-        "✅ DuckDB in-memory engine initialized"
     )
 
     yield
@@ -66,12 +59,20 @@ app = FastAPI(
 # CORS
 # =====================================================
 
-# Allow frontend development server to communicate
-# with the FastAPI backend.
+# Set DATALENS_CORS_ORIGINS to a comma-separated list when deploying the
+# frontend on origins other than the local Vite development servers.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "DATALENS_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -148,19 +149,16 @@ async def download_report(filename: str):
     # CHECK REPORT EXISTS
     # -------------------------------------------------
 
-    if not report_path.exists():
+    if report_path.suffix.lower() != ".pdf":
+        raise HTTPException(status_code=404, detail="Report not found.")
 
-        return {
-            "success": False,
-            "message": "Report not found."
-        }
-
-    if not report_path.is_file():
-
-        return {
-            "success": False,
-            "message": "Invalid report file."
-        }
+    reports_root = REPORTS_DIR.resolve()
+    resolved_report_path = report_path.resolve()
+    if (
+        resolved_report_path.parent != reports_root
+        or not resolved_report_path.is_file()
+    ):
+        raise HTTPException(status_code=404, detail="Report not found.")
 
     # -------------------------------------------------
     # RETURN PDF
@@ -171,7 +169,7 @@ async def download_report(filename: str):
     )
 
     return FileResponse(
-        path=str(report_path),
+        path=str(resolved_report_path),
         media_type="application/pdf",
         filename=safe_filename,
     )
@@ -181,19 +179,20 @@ async def download_report(filename: str):
 # STATIC FRONTEND
 # =====================================================
 
-try:
-
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.is_dir():
     app.mount(
         "/static",
         StaticFiles(
-            directory="static"
+            directory=str(STATIC_DIR)
         ),
         name="static"
     )
-
-except Exception:
-
-    pass
+else:
+    logger.info(
+        "Static assets are not mounted because the static directory is absent: %s",
+        STATIC_DIR,
+    )
 
 
 # =====================================================

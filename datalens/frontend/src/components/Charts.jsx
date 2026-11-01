@@ -134,6 +134,15 @@ export default function Charts({ chartData }) {
   const values = chartData.values;
   const chartType = chartData.chart_type || "bar";
   const datasetLabel = chartData.dataset_label || "Value";
+  const chartSeries = Array.isArray(chartData.series)
+    ? chartData.series.filter(
+        (series) =>
+          series &&
+          typeof series.name === "string" &&
+          Array.isArray(series.values) &&
+          series.values.length === labels.length
+      )
+    : [];
 
   // Get chart-specific palette
   const palette = getChartPalette(chartData);
@@ -151,10 +160,16 @@ export default function Charts({ chartData }) {
     normalizedLabel.includes("percent");
 
   // Prepare chart data
-  const data = labels.map((label, index) => ({
-    name: String(label ?? "Unknown"),
-    value: Number(values[index]) || 0,
-  }));
+  const data = labels.map((label, index) => {
+    const row = {
+      name: String(label ?? "Unknown"),
+      value: Number(values[index]) || 0,
+    };
+    chartSeries.forEach((series) => {
+      row[series.key || series.name] = Number(series.values[index]) || 0;
+    });
+    return row;
+  });
 
   // Format values
   const formatValue = (value) => {
@@ -172,6 +187,21 @@ export default function Charts({ chartData }) {
   // Custom tooltip
   const CustomTooltip = ({ active, payload, label }) => {
     if (!active || !payload?.length) return null;
+
+    if (chartSeries.length > 1) {
+      return (
+        <div className="rounded-lg border border-white/10 bg-[#111827] px-3 py-2 shadow-xl">
+          <p className="mb-1 max-w-[220px] truncate text-xs text-gray-300">{label}</p>
+          <div className="space-y-1">
+            {payload.map((item) => (
+              <p key={item.dataKey} className="text-xs font-semibold text-white">
+                {item.name}: <span style={{ color: item.color }}>{formatValue(item.value)}</span>
+              </p>
+            ))}
+          </div>
+        </div>
+      );
+    }
 
     const value = payload[0]?.value ?? 0;
 
@@ -319,22 +349,37 @@ export default function Charts({ chartData }) {
               }}
             />
 
-            <Line
-              type="monotone"
-              dataKey="value"
-              name={datasetLabel}
-              stroke={palette.primary}
-              strokeWidth={2.5}
-              dot={{
-                r: 3,
-                fill: palette.primary,
-                stroke: palette.primary,
-              }}
-              activeDot={{
-                r: 5,
-                fill: palette.secondary,
-              }}
-            />
+            {chartSeries.length > 1
+              ? chartSeries.map((series, index) => (
+                  <Line
+                    key={series.key || series.name}
+                    type="monotone"
+                    dataKey={series.key || series.name}
+                    name={series.name}
+                    stroke={palette.colors[index % palette.colors.length]}
+                    strokeWidth={2.5}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 5 }}
+                  />
+                ))
+              : (
+                  <Line
+                    type="monotone"
+                    dataKey={chartSeries.length === 1 ? (chartSeries[0].key || chartSeries[0].name) : "value"}
+                    name={chartSeries.length === 1 ? chartSeries[0].name : datasetLabel}
+                    stroke={palette.primary}
+                    strokeWidth={2.5}
+                    dot={{
+                      r: 3,
+                      fill: palette.primary,
+                      stroke: palette.primary,
+                    }}
+                    activeDot={{
+                      r: 5,
+                      fill: palette.secondary,
+                    }}
+                  />
+                )}
           </LineChart>
         </ResponsiveContainer>
       </div>

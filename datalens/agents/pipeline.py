@@ -44,7 +44,6 @@ from agents.forecast_agent import ForecastAgent
 from agents.value_mapper import ValueMapper
 
 from agents.report_agent import ReportAgent
-from agents.autonomous_insight_agent import AutonomousInsightAgent
 
 
 
@@ -147,7 +146,6 @@ class AnalyticsPipeline:
 
 
         self.report_agent = ReportAgent()
-        self.autonomous_insight_agent = AutonomousInsightAgent()
 
 
 
@@ -164,6 +162,113 @@ class AnalyticsPipeline:
     # =========================================================
 
 
+
+    @staticmethod
+    def _format_result_value(column, value):
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError):
+            return str(value)
+        name = str(column).lower()
+        is_rate = ("rate" in name or "percent" in name or "percentage" in name or name.endswith("_pct"))
+        if is_rate:
+            if abs(numeric) <= 1.0:
+                numeric *= 100.0
+            return f"{numeric:.2f}%"
+        if "income" in name or "salary" in name or "revenue" in name or "profit" in name:
+            return f"{numeric:,.2f}"
+        if numeric.is_integer():
+            return f"{int(numeric):,}"
+        return f"{numeric:,.2f}"
+
+    def _build_query_grounded_summary(self, question, df, parsed):
+        if df is None or df.empty:
+            return "KEY FINDING\nNo matching results were returned for this query."
+
+        q = str(question).lower()
+        columns = list(df.columns)
+        lower_map = {str(c).lower(): c for c in columns}
+        order_by = parsed.get("order_by") or {}
+        order_field = order_by.get("field") if isinstance(order_by, dict) else None
+        primary = None
+        for candidate in [order_field, parsed.get("metric"), "attrition_rate", "company_attrition_rate"]:
+            if not candidate:
+                continue
+            cl = str(candidate).lower()
+            if cl in lower_map:
+                primary = lower_map[cl]
+                break
+            matches = [c for c in columns if cl in str(c).lower() or str(c).lower() in cl]
+            if matches:
+                primary = matches[0]
+                break
+
+        numeric_cols = df.select_dtypes(include=["number"]).columns.tolist()
+        if primary is None and numeric_cols:
+            preferred = [c for c in numeric_cols if str(c).lower() not in {"employee_count", "count", "id"}]
+            primary = preferred[0] if preferred else numeric_cols[0]
+
+        dimensions = parsed.get("dimensions") or []
+        label_col = next((d for d in dimensions if d in df.columns), None)
+        if label_col is None:
+            text_cols = df.select_dtypes(exclude=["number"]).columns.tolist()
+            label_col = text_cols[0] if text_cols else None
+
+        if primary is None:
+            return f"KEY FINDING\nThe query returned {len(df)} result(s).\n\nEVIDENCE\nThe returned result set contains the requested analysis."
+
+        work = df.copy()
+        work["__primary__"] = work[primary].astype(float)
+        direction = str(order_by.get("direction", "DESC")).upper() if isinstance(order_by, dict) else "DESC"
+        ascending = direction == "ASC"
+        if any(w in q for w in ["lowest", "minimum", "bottom", "least"]):
+            ascending = True
+        elif any(w in q for w in ["highest", "maximum", "top", "most"]):
+            ascending = False
+        work = work.sort_values("__primary__", ascending=ascending)
+        top = work.iloc[0]
+        top_name = str(top[label_col]) if label_col else "the leading result"
+
+        # Exact HR retention summary, grounded in returned values.
+        if parsed.get("semantic_operation") == "hr_retention_analysis" and "attrition_rate" in lower_map:
+            rate_col = lower_map["attrition_rate"]
+            company_col = lower_map.get("company_attrition_rate")
+            gap_col = lower_map.get("attrition_gap")
+            top_rate = float(top[rate_col])
+            company_rate = float(top[company_col]) if company_col else float(df[rate_col].mean())
+            gap = float(top[gap_col]) if gap_col else top_rate - company_rate
+            evidence = []
+            for _, row in work.head(3).iterrows():
+                evidence.append(f"{row[label_col]}: {self._format_result_value(rate_col, row[rate_col])}")
+            return (
+                "KEY FINDING\n"
+                f"{top_name} requires the most attention, with the highest employee attrition rate at {self._format_result_value(rate_col, top_rate)}.\n\n"
+                "EVIDENCE\n"
+                f"{'; '.join(evidence)}. {top_name} is {abs(gap):.2f} percentage points {'above' if gap >= 0 else 'below'} the company attrition rate of {self._format_result_value(company_col or rate_col, company_rate)}.\n\n"
+                "BUSINESS IMPACT\n"
+                f"{top_name} has the highest attrition rate among the groups returned by this query, making it the clearest retention priority in this result set.\n\n"
+                "RECOMMENDED ACTION\n"
+                f"Prioritize {top_name} for retention review and investigate the employee factors represented in the dataset, including overtime, job role, compensation, and satisfaction."
+            )
+
+        metric_label = str(primary).replace("_", " ")
+        top_value = self._format_result_value(primary, top[primary])
+        evidence = []
+        for _, row in work.head(3).iterrows():
+            label = str(row[label_col]) if label_col else "Result"
+            evidence.append(f"{label}: {self._format_result_value(primary, row[primary])}")
+        qualifier = "lowest" if ascending else "highest"
+        finding = (
+            f"{top_name} has the {qualifier} {metric_label} among the returned results at {top_value}."
+            if len(work) > 1
+            else f"The query returned {top_name} with {metric_label} of {top_value}."
+        )
+        return (
+            f"KEY FINDING\n{finding}\n\n"
+            f"EVIDENCE\n{'; '.join(evidence)}.\n\n"
+            f"BUSINESS IMPACT\nThe result identifies the leading value for {metric_label} in the groups returned by this query.\n\n"
+            f"RECOMMENDED ACTION\nReview the factors represented in the returned results that may explain why {top_name} leads this metric."
+        )
 
     async def run(
 
@@ -700,6 +805,8 @@ class AnalyticsPipeline:
                 chart_title="Sales Forecast",
 
                 chart_data=forecast_chart,
+
+                charts=[forecast_chart] if forecast_chart else [],
 
                 stats=[],
 
@@ -1333,6 +1440,10 @@ class AnalyticsPipeline:
 
         chart_data = None
 
+        # Multiple chart configurations for the dashboard.
+        # chart_data remains the backward-compatible primary chart.
+        charts = []
+
 
 
         # Original SQL result remains untouched
@@ -1563,24 +1674,100 @@ class AnalyticsPipeline:
 
 
 
-                if workflow.get(
+                if workflow.get("run_chart"):
 
-                    "run_chart"
+                    chart_start = time.perf_counter()
 
-                ):
+                    # Generate the primary chart using parsed intent.
+                    chart_data = self.chart_agent.generate(
+                        df=display_df,
+                        question=question,
+                        parsed_intent=parsed,
+                    )
 
-
-
-                    chart_data = (
-
-                        self.chart_agent.generate(
-
-                            display_df,
-
-                            question
-
+                    # HR rate results are deterministic: use a readable
+                    # category bar chart and convert decimal rates to %.
+                    if parsed.get("semantic_operation") in {
+                        "binary_rate",
+                        "hr_retention_analysis",
+                    }:
+                        rate_column = next(
+                            (
+                                column
+                                for column in display_df.columns
+                                if str(column).lower() == "attrition_rate"
+                            ),
+                            None,
                         )
 
+                        if rate_column is not None and len(display_df.columns) > 0:
+                            label_column = next(
+                                (
+                                    column
+                                    for column in display_df.columns
+                                    if str(column).lower() not in {
+                                        "attrition_rate",
+                                        "company_attrition_rate",
+                                        "attrition_gap",
+                                        "employee_count",
+                                    }
+                                    and not str(column).lower().startswith("avg_")
+                                ),
+                                display_df.columns[0],
+                            )
+
+                            rate_values = []
+                            for value in display_df[rate_column].tolist():
+                                try:
+                                    numeric_value = float(value)
+                                    if abs(numeric_value) <= 1.0:
+                                        numeric_value *= 100.0
+                                    rate_values.append(numeric_value)
+                                except (TypeError, ValueError):
+                                    rate_values.append(0.0)
+
+                            chart_data = {
+                                "labels": [
+                                    str(value)
+                                    for value in display_df[label_column].tolist()
+                                ],
+                                "values": rate_values,
+                                "dataset_label": "Attrition Rate (%)",
+                                "chart_type": "bar",
+                                "value_format": "percentage",
+                                "title": "Attrition Rate by Department",
+                            }
+
+                    # Generate up to four relevant charts from the SQL result.
+                    try:
+                        charts = self.chart_agent.generate_multiple(
+                            df=display_df,
+                            question=question,
+                            parsed_intent=parsed,
+                            primary_chart=chart_data,
+                            max_charts=4,
+                            source_df=meta.get("df") if isinstance(meta, dict) else None,
+                        )
+
+                        if not charts and chart_data:
+                            charts = [chart_data]
+
+                        # Keep the legacy single-chart field populated.
+                        if charts and not chart_data:
+                            chart_data = charts[0]
+
+                        logger.info(
+                            f"Generated {len(charts)} dashboard chart(s)"
+                        )
+
+                    except Exception as chart_error:
+                        logger.warning(
+                            f"Multiple chart generation failed: {chart_error}"
+                        )
+                        charts = [chart_data] if chart_data else []
+
+                    trace.viz_ms = int(
+                        (time.perf_counter() - chart_start) * 1000
                     )
 
 
@@ -1603,80 +1790,35 @@ class AnalyticsPipeline:
 
                 chart_data = None
 
+                charts = []
+
 
 
         # =====================================================
-
         # INSIGHT AGENT
-
         # =====================================================
-
-
 
         answer_text = (
-
-
-
-            self.insight_agent.generate(
-
-                df,
-
-                question
-
-            )
-
-
-
-            if (
-
-                df is not None
-
-                and workflow.get(
-
-                    "run_insights"
-
-                )
-
-            )
-
-
-
+            self.insight_agent.generate(df, question)
+            if (df is not None and workflow.get("run_insights"))
             else "Analysis completed successfully."
-
         )
 
-
-
         # =====================================================
-
-        # AUTONOMOUS INSIGHTS AGENT
-
+        # QUERY-GROUNDED EXECUTIVE SUMMARY
         # =====================================================
-
-        autonomous_insights = []
-
-        if (
-            df is not None
-            and meta is not None
-            and meta.get("df") is not None
-        ):
+        if df is not None and not df.empty:
             try:
-                autonomous_insights = self.autonomous_insight_agent.generate(
-                    df=meta.get("df"),
-                    schema=schema,
+                grounded = self._build_query_grounded_summary(
+                    question=question,
+                    df=df,
+                    parsed=parsed,
                 )
-                logger.info(
-                    "Autonomous Insight Agent generated %s insights",
-                    len(autonomous_insights),
-                )
+                if grounded:
+                    answer_text = grounded
+                    logger.info("Pipeline generated query-grounded summary")
             except Exception as e:
-                logger.warning(
-                    f"Autonomous Insight Agent failed: {e}"
-                )
-                autonomous_insights = []
-
-
-        # =====================================================
+                logger.warning(f"Query-grounded summary generation failed: {e}")
 
         # KPI AGENT
 
@@ -1836,7 +1978,9 @@ class AnalyticsPipeline:
 
                 root_cause=root_causes,
 
-                anomalies=anomalies
+                anomalies=anomalies,
+
+                source_df=source_df
 
             )
 
@@ -1855,6 +1999,27 @@ class AnalyticsPipeline:
 
 
         # =====================================================
+
+        if parsed.get("semantic_operation") == "hr_retention_analysis" and df is not None and not df.empty:
+            try:
+                rate_col = next(c for c in df.columns if str(c).lower() == "attrition_rate")
+                label_col = next(
+                    c for c in df.columns
+                    if str(c).lower() not in {"attrition_rate", "company_attrition_rate", "attrition_gap", "employee_count"}
+                    and not str(c).lower().startswith("avg_")
+                )
+                top = df.loc[df[rate_col].astype(float).idxmax()]
+                top_name = str(top[label_col])
+                top_rate = float(top[rate_col])
+                if top_rate <= 1:
+                    top_rate *= 100
+                recommendations = [
+                    f"Prioritize retention analysis for {top_name}, which has the highest attrition rate in the returned results ({top_rate:.2f}%).",
+                    f"Compare overtime, job role, compensation, and satisfaction patterns within {top_name} against lower-attrition departments.",
+                    "Use the company attrition benchmark and department gap to prioritize targeted retention interventions."
+                ]
+            except Exception as e:
+                logger.warning(f"HR recommendation grounding failed: {e}")
 
         # REPORT AGENT
 
@@ -1969,74 +2134,36 @@ class AnalyticsPipeline:
                 answer_text
 
                 + (
-                    "\n\nAutonomous Dataset Insights:\n"
-                    + "\n".join(
-                        f"• {item.get('insight', item)}"
-                        for item in autonomous_insights
-                    )
-                    if autonomous_insights
-                    else ""
-                )
-
-
-
-                + (
-
                     "\n\n⚠ Anomalies Detected:\n"
-
                     + "\n".join(
-
                         (
-
-                            f"• {a['entity']} "
-
-                            f"({a['value']:,.2f})\n"
-
+                            f"• {a['entity']} ({a['value']:,.2f})\n"
                             f"  Metric: {a.get('metric', 'N/A')}\n"
-
                             f"  Direction: {a.get('direction', 'N/A')}\n"
-
                             f"  Severity: {a.get('severity', 'N/A')}\n"
-
                             f"  Z-score: {a.get('z_score', 'N/A')}\n"
-
-                            f"  Deviation: "
-
-                            f"{a.get('deviation_pct', 0):.1f}%\n"
-
+                            f"  Deviation: {a.get('deviation_pct', 0):.1f}%\n"
                             f"  → {a.get('explanation', 'Anomalous value detected.')}"
-
                         )
-
                         for a in anomalies
-
                     )
-
-                    if anomalies
-
+                    if anomalies and any(
+                        token in str(question).lower()
+                        for token in ("anomal", "unusual", "outlier")
+                    )
                     else ""
-
                 )
-
-
 
                 + (
-
                     "\n\n📌 Root Cause Analysis:\n"
-
-                    + "\n".join(
-
-                        f"• {c}"
-
-                        for c in root_causes
-
+                    + "\n".join(f"• {c}" for c in root_causes)
+                    if root_causes and any(
+                        token in str(question).lower()
+                        for token in ("root cause", "why", "cause", "reason", "driver")
                     )
-
-                    if root_causes
-
                     else ""
-
                 )
+
 
 
 
@@ -2071,20 +2198,25 @@ class AnalyticsPipeline:
 
 
             chart_title=(
-
-                "Analytics Visualization"
-
+                "Attrition Rate by Department"
+                if parsed.get("semantic_operation") == "hr_retention_analysis"
+                else "Analytics Visualization"
             ),
 
 
 
             chart_data=chart_data,
 
+            charts=charts,
+
 
 
             stats=kpis,
 
-
+            # Structured intelligence outputs for dedicated frontend sections
+            root_causes=root_causes,
+            recommendations=recommendations,
+            anomalies=anomalies,
 
             table=table_data,
 

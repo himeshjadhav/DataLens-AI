@@ -8,637 +8,277 @@ logger = setup_logger(__name__)
 
 
 class RootCauseAgent:
+    """
+    Evidence-based root-cause analysis.
 
-    def generate(
-        self,
-        df,
-        source_df=None
-    ):
-        """
-        Root Cause Analysis Agent.
+    The SQL result is retained as a fallback, while source_df is preferred
+    because aggregate query results may hide transaction-level patterns.
+    The agent returns a list of strings to preserve the existing API contract.
+    """
 
-        df:
-            SQL/query result.
-
-        source_df:
-            Original dataset. This is important because an aggregate
-            SQL result may contain only one row and cannot explain
-            the underlying cause by itself.
-        """
-
-        if df is None or df.empty:
-            return []
-
-        # If original dataset is not supplied, fall back to query result.
+    def generate(self, df, source_df=None):
         analysis_df = (
             source_df
-            if source_df is not None and not source_df.empty
+            if isinstance(source_df, pd.DataFrame) and not source_df.empty
             else df
         )
 
-        try:
-
-            causes = []
-
-            # =====================================================
-            # DETECT IMPORTANT COLUMNS
-            # =====================================================
-
-            profit_col = self._find_column(
-                analysis_df,
-                [
-                    "profit",
-                    "total_profit",
-                    "net_profit",
-                    "profit_amount"
-                ]
-            )
-
-            sales_col = self._find_column(
-                analysis_df,
-                [
-                    "sales",
-                    "revenue",
-                    "total_sales",
-                    "amount"
-                ]
-            )
-
-            discount_col = self._find_column(
-                analysis_df,
-                [
-                    "discount",
-                    "discount_rate",
-                    "discount_percent"
-                ]
-            )
-
-            quantity_col = self._find_column(
-                analysis_df,
-                [
-                    "quantity",
-                    "units",
-                    "qty"
-                ]
-            )
-
-            category_col = self._find_column(
-                analysis_df,
-                [
-                    "category",
-                    "sub_category",
-                    "subcategory"
-                ]
-            )
-
-            region_col = self._find_column(
-                analysis_df,
-                [
-                    "region",
-                    "area",
-                    "zone"
-                ]
-            )
-
-            product_col = self._find_column(
-                analysis_df,
-                [
-                    "product_name",
-                    "product",
-                    "item"
-                ]
-            )
-
-            customer_col = self._find_column(
-                analysis_df,
-                [
-                    "customer_name",
-                    "customer",
-                    "client"
-                ]
-            )
-
-            # =====================================================
-            # PROFITABILITY ANALYSIS
-            # =====================================================
-
-            if profit_col:
-
-                profit = pd.to_numeric(
-                    analysis_df[profit_col],
-                    errors="coerce"
-                ).dropna()
-
-                if not profit.empty:
-
-                    total_profit = float(
-                        profit.sum()
-                    )
-
-                    # -------------------------------------------------
-                    # NEGATIVE PROFIT
-                    # -------------------------------------------------
-
-                    loss_rows = (
-                        analysis_df[
-                            pd.to_numeric(
-                                analysis_df[profit_col],
-                                errors="coerce"
-                            ) < 0
-                        ]
-                    )
-
-                    if len(loss_rows) > 0:
-
-                        loss_profit = pd.to_numeric(
-                            loss_rows[profit_col],
-                            errors="coerce"
-                        ).sum()
-
-                        loss_percentage = (
-                            len(loss_rows)
-                            / len(analysis_df)
-                            * 100
-                        )
-
-                        causes.append(
-                            f"{len(loss_rows):,} records "
-                            f"({loss_percentage:.1f}% of the dataset) "
-                            f"have negative profit, indicating "
-                            f"loss-making transactions."
-                        )
-
-                        causes.append(
-                            f"Loss-making records contribute "
-                            f"{abs(float(loss_profit)):,.2f} "
-                            f"in negative profit."
-                        )
-
-                    # -------------------------------------------------
-                    # PROFIT CONCENTRATION
-                    # -------------------------------------------------
-
-                    if len(profit) >= 3:
-
-                        sorted_profit = (
-                            profit
-                            .sort_values(
-                                ascending=False
-                            )
-                        )
-
-                        top3_profit = float(
-                            sorted_profit.head(3).sum()
-                        )
-
-                        if total_profit != 0:
-
-                            contribution = (
-                                top3_profit
-                                / total_profit
-                                * 100
-                            )
-
-                            if contribution > 40:
-
-                                causes.append(
-                                    f"The top 3 profit "
-                                    f"contributors account for "
-                                    f"{contribution:.1f}% of total "
-                                    f"profit, indicating high "
-                                    f"profit concentration."
-                                )
-
-                    # -------------------------------------------------
-                    # PROFIT VARIABILITY
-                    # -------------------------------------------------
-
-                    if len(profit) > 1:
-
-                        mean_profit = float(
-                            profit.mean()
-                        )
-
-                        std_profit = float(
-                            profit.std()
-                        )
-
-                        if mean_profit != 0:
-
-                            cv = abs(
-                                std_profit
-                                / mean_profit
-                            )
-
-                            if cv > 1:
-
-                                causes.append(
-                                    "Profit varies substantially "
-                                    "across transactions, suggesting "
-                                    "uneven financial performance."
-                                )
-
-            # =====================================================
-            # DISCOUNT VS PROFIT ANALYSIS
-            # =====================================================
-
-            if profit_col and discount_col:
-
-                temp = analysis_df[
-                    [profit_col, discount_col]
-                ].copy()
-
-                temp[profit_col] = pd.to_numeric(
-                    temp[profit_col],
-                    errors="coerce"
-                )
-
-                temp[discount_col] = pd.to_numeric(
-                    temp[discount_col],
-                    errors="coerce"
-                )
-
-                temp = temp.dropna()
-
-                if len(temp) > 2:
-
-                    correlation = temp[
-                        profit_col
-                    ].corr(
-                        temp[discount_col]
-                    )
-
-                    if pd.notna(correlation):
-
-                        if correlation < -0.30:
-
-                            causes.append(
-                                f"Discount and profit show a "
-                                f"negative relationship "
-                                f"(correlation: "
-                                f"{correlation:.2f}), suggesting "
-                                f"that higher discounts may be "
-                                f"associated with lower profit."
-                            )
-
-                        elif correlation > 0.30:
-
-                            causes.append(
-                                f"Discount and profit show a "
-                                f"positive relationship "
-                                f"(correlation: "
-                                f"{correlation:.2f}) in the "
-                                f"available data."
-                            )
-
-            # =====================================================
-            # CATEGORY / SUB-CATEGORY ANALYSIS
-            # =====================================================
-
-            if profit_col and category_col:
-
-                category_data = (
-                    analysis_df[
-                        [category_col, profit_col]
-                    ]
-                    .copy()
-                )
-
-                category_data[profit_col] = pd.to_numeric(
-                    category_data[profit_col],
-                    errors="coerce"
-                )
-
-                category_data = category_data.dropna(
-                    subset=[profit_col]
-                )
-
-                if not category_data.empty:
-
-                    grouped = (
-                        category_data
-                        .groupby(
-                            category_col
-                        )[profit_col]
-                        .sum()
-                        .sort_values()
-                    )
-
-                    if len(grouped) > 0:
-
-                        worst_category = str(
-                            grouped.index[0]
-                        )
-
-                        worst_value = float(
-                            grouped.iloc[0]
-                        )
-
-                        if worst_value < 0:
-
-                            causes.append(
-                                f"{worst_category} is the "
-                                f"lowest-performing category "
-                                f"with total profit of "
-                                f"{worst_value:,.2f}."
-                            )
-
-                        if len(grouped) >= 2:
-
-                            best_category = str(
-                                grouped.index[-1]
-                            )
-
-                            best_value = float(
-                                grouped.iloc[-1]
-                            )
-
-                            causes.append(
-                                f"{best_category} is the "
-                                f"highest-profit category "
-                                f"with total profit of "
-                                f"{best_value:,.2f}."
-                            )
-
-            # =====================================================
-            # REGION ANALYSIS
-            # =====================================================
-
-            if profit_col and region_col:
-
-                region_data = (
-                    analysis_df[
-                        [region_col, profit_col]
-                    ]
-                    .copy()
-                )
-
-                region_data[profit_col] = pd.to_numeric(
-                    region_data[profit_col],
-                    errors="coerce"
-                )
-
-                region_data = region_data.dropna(
-                    subset=[profit_col]
-                )
-
-                grouped = (
-                    region_data
-                    .groupby(
-                        region_col
-                    )[profit_col]
-                    .sum()
-                    .sort_values()
-                )
-
-                if len(grouped) > 0:
-
-                    worst_region = str(
-                        grouped.index[0]
-                    )
-
-                    worst_region_profit = float(
-                        grouped.iloc[0]
-                    )
-
-                    if worst_region_profit < 0:
-
-                        causes.append(
-                            f"{worst_region} is generating "
-                            f"negative total profit of "
-                            f"{worst_region_profit:,.2f}."
-                        )
-
-            # =====================================================
-            # PRODUCT ANALYSIS
-            # =====================================================
-
-            if profit_col and product_col:
-
-                product_data = (
-                    analysis_df[
-                        [product_col, profit_col]
-                    ]
-                    .copy()
-                )
-
-                product_data[profit_col] = pd.to_numeric(
-                    product_data[profit_col],
-                    errors="coerce"
-                )
-
-                product_data = product_data.dropna(
-                    subset=[profit_col]
-                )
-
-                grouped = (
-                    product_data
-                    .groupby(
-                        product_col
-                    )[profit_col]
-                    .sum()
-                    .sort_values()
-                )
-
-                if len(grouped) > 0:
-
-                    worst_product = str(
-                        grouped.index[0]
-                    )
-
-                    worst_product_profit = float(
-                        grouped.iloc[0]
-                    )
-
-                    if worst_product_profit < 0:
-
-                        causes.append(
-                            f"{worst_product} is a "
-                            f"loss-making product with "
-                            f"total profit of "
-                            f"{worst_product_profit:,.2f}."
-                        )
-
-            # =====================================================
-            # QUANTITY / PROFIT ANALYSIS
-            # =====================================================
-
-            if (
-                profit_col
-                and quantity_col
-            ):
-
-                quantity = pd.to_numeric(
-                    analysis_df[quantity_col],
-                    errors="coerce"
-                )
-
-                profit = pd.to_numeric(
-                    analysis_df[profit_col],
-                    errors="coerce"
-                )
-
-                temp = pd.DataFrame({
-                    "quantity": quantity,
-                    "profit": profit
-                }).dropna()
-
-                if len(temp) > 2:
-
-                    correlation = temp[
-                        "quantity"
-                    ].corr(
-                        temp["profit"]
-                    )
-
-                    if pd.notna(correlation):
-
-                        if correlation < -0.30:
-
-                            causes.append(
-                                f"Quantity and profit show a "
-                                f"negative relationship "
-                                f"(correlation: "
-                                f"{correlation:.2f}), suggesting "
-                                f"that higher-volume transactions "
-                                f"do not necessarily produce "
-                                f"higher profitability."
-                            )
-
-            # =====================================================
-            # FALLBACK
-            # =====================================================
-
-            if not causes:
-
-                numeric_columns = list(
-                    analysis_df.select_dtypes(
-                        include="number"
-                    ).columns
-                )
-
-                if numeric_columns:
-
-                    metric_col = self._choose_metric(
-                        analysis_df,
-                        numeric_columns
-                    )
-
-                    values = pd.to_numeric(
-                        analysis_df[metric_col],
-                        errors="coerce"
-                    ).dropna()
-
-                    if len(values) > 1:
-
-                        causes.append(
-                            f"The analysis shows variation "
-                            f"in {str(metric_col).replace('_', ' ')} "
-                            f"across the available records."
-                        )
-
-                    else:
-
-                        causes.append(
-                            "Insufficient variation in the "
-                            "available data for detailed "
-                            "root-cause analysis."
-                        )
-
-                else:
-
-                    causes.append(
-                        "No suitable numeric metrics were "
-                        "available for root-cause analysis."
-                    )
-
-            logger.info(
-                "Root Cause Agent generated "
-                f"{len(causes)} findings"
-            )
-
-            return causes
-
-        except Exception as e:
-
-            logger.error(
-                f"Root Cause Agent failed: {e}"
-            )
-
+        if not isinstance(analysis_df, pd.DataFrame) or analysis_df.empty:
             return []
 
-    # =========================================================
-    # COLUMN DETECTION
-    # =========================================================
+        try:
+            work = analysis_df.copy()
+            causes = []
+
+            profit_col = self._find_column(
+                work, ["profit", "total_profit", "net_profit", "profit_amount"]
+            )
+            sales_col = self._find_column(
+                work, ["sales", "revenue", "total_sales", "sales_amount", "amount"]
+            )
+            discount_col = self._find_column(
+                work, ["discount", "discount_rate", "discount_percent"]
+            )
+            quantity_col = self._find_column(work, ["quantity", "units", "qty"])
+
+            dimensions = {
+                "sub-category": self._find_column(
+                    work, ["sub_category", "subcategory", "sub-category"]
+                ),
+                "category": self._find_column(work, ["category", "product_category"]),
+                "region": self._find_column(work, ["region", "area", "zone"]),
+                "product": self._find_column(work, ["product_name", "product", "item"]),
+                "customer": self._find_column(
+                    work, ["customer_name", "customer", "client"]
+                ),
+            }
+
+            if not profit_col:
+                return self._fallback(work)
+
+            work[profit_col] = pd.to_numeric(work[profit_col], errors="coerce")
+            if sales_col:
+                work[sales_col] = pd.to_numeric(work[sales_col], errors="coerce")
+            if discount_col:
+                work[discount_col] = pd.to_numeric(
+                    work[discount_col], errors="coerce"
+                )
+            if quantity_col:
+                work[quantity_col] = pd.to_numeric(
+                    work[quantity_col], errors="coerce"
+                )
+
+            valid_profit = work.dropna(subset=[profit_col])
+            if valid_profit.empty:
+                return self._fallback(work)
+
+            total_profit = float(valid_profit[profit_col].sum())
+            negative_rows = valid_profit[valid_profit[profit_col] < 0]
+
+            # 1. Transaction-level loss exposure.
+            if not negative_rows.empty:
+                loss_amount = abs(float(negative_rows[profit_col].sum()))
+                loss_pct = len(negative_rows) / len(valid_profit) * 100
+                causes.append(
+                    f"{len(negative_rows):,} of {len(valid_profit):,} records "
+                    f"({loss_pct:.1f}%) have negative profit; their combined "
+                    f"negative-profit contribution is -{loss_amount:,.2f}."
+                )
+
+            # 2. Overall margin, when revenue/sales is available.
+            if sales_col:
+                total_sales = float(valid_profit[sales_col].fillna(0).sum())
+                if total_sales > 0:
+                    margin = total_profit / total_sales * 100
+                    causes.append(
+                        f"Overall profit margin is {margin:.2f}% "
+                        f"(profit {total_profit:,.2f} on sales {total_sales:,.2f})."
+                    )
+
+            # 3. Discount relationship and discount-band comparison.
+            if discount_col:
+                discount_data = valid_profit[[profit_col, discount_col]].dropna()
+                if len(discount_data) >= 3:
+                    corr = discount_data[discount_col].corr(
+                        discount_data[profit_col]
+                    )
+                    if pd.notna(corr) and abs(float(corr)) >= 0.30:
+                        direction = "negative" if corr < 0 else "positive"
+                        causes.append(
+                            f"Discount and profit have a {direction} association "
+                            f"(Pearson correlation {corr:.2f}); this is an association, "
+                            f"not proof that discounts caused the profit change."
+                        )
+
+                d = discount_data[discount_col].astype(float)
+                if not d.empty:
+                    if d.max() > 1:
+                        d = d / 100.0
+                    banded = discount_data.copy()
+                    banded["__discount_rate"] = d
+                    banded["__discount_band"] = pd.cut(
+                        banded["__discount_rate"],
+                        bins=[
+                            -0.000001, 0.10, 0.20, 0.30, 0.40, 0.50, 1.000001
+                        ],
+                        labels=[
+                            "0–10%", "10–20%", "20–30%",
+                            "30–40%", "40–50%", "50%+"
+                        ],
+                        include_lowest=True,
+                    )
+                    grouped = banded.groupby(
+                        "__discount_band", observed=False
+                    ).agg(
+                        records=(profit_col, "size"),
+                        profit=(profit_col, "sum"),
+                    )
+                    loss_bands = grouped[
+                        (grouped["records"] > 0) & (grouped["profit"] < 0)
+                    ]
+                    if not loss_bands.empty:
+                        worst_band = loss_bands["profit"].idxmin()
+                        row = loss_bands.loc[worst_band]
+                        causes.append(
+                            f"The {worst_band} discount band has negative combined "
+                            f"profit of {float(row['profit']):,.2f} across "
+                            f"{int(row['records']):,} records."
+                        )
+
+            # 4. Segment-level profitability. Prefer sub-category to category.
+            segment_col = dimensions["sub-category"] or dimensions["category"]
+            segment_label = (
+                "sub-category" if dimensions["sub-category"] else "category"
+            )
+            if segment_col:
+                grouped = self._group_profit(
+                    valid_profit, segment_col, profit_col, sales_col
+                )
+                if not grouped.empty:
+                    loss_segments = grouped[
+                        grouped["profit"] < 0
+                    ].sort_values("profit")
+                    for name, row in loss_segments.head(3).iterrows():
+                        margin_text = (
+                            f", profit margin {row['margin']:.2f}%"
+                            if pd.notna(row.get("margin", np.nan))
+                            else ""
+                        )
+                        causes.append(
+                            f"{segment_label.title()} '{name}' generated "
+                            f"{row['profit']:,.2f} profit{margin_text}."
+                        )
+
+                    if loss_segments.empty and len(grouped) > 1:
+                        worst_name = str(grouped["profit"].idxmin())
+                        worst_value = float(grouped["profit"].min())
+                        causes.append(
+                            f"'{worst_name}' is the weakest-performing {segment_label} "
+                            f"by total profit ({worst_value:,.2f}), although it remains profitable."
+                        )
+
+            # 5. Regional comparison by profit margin, not raw profit alone.
+            region_col = dimensions["region"]
+            if region_col:
+                regional = self._group_profit(
+                    valid_profit, region_col, profit_col, sales_col
+                )
+                if len(regional) > 1:
+                    if sales_col:
+                        eligible = regional[regional["sales"] > 0]
+                        if not eligible.empty:
+                            worst = eligible["margin"].idxmin()
+                            row = eligible.loc[worst]
+                            causes.append(
+                                f"Region '{worst}' has the lowest regional profit "
+                                f"margin ({row['margin']:.2f}%), with profit "
+                                f"{row['profit']:,.2f} on sales {row['sales']:,.2f}."
+                            )
+                    else:
+                        worst = regional["profit"].idxmin()
+                        causes.append(
+                            f"Region '{worst}' has the lowest total profit "
+                            f"({regional.loc[worst, 'profit']:,.2f})."
+                        )
+
+            # 6. Product-level losses, if product names are available.
+            product_col = dimensions["product"]
+            if product_col and product_col != segment_col:
+                products = self._group_profit(
+                    valid_profit, product_col, profit_col, sales_col
+                )
+                loss_products = products[
+                    products["profit"] < 0
+                ].sort_values("profit")
+                for name, row in loss_products.head(3).iterrows():
+                    causes.append(
+                        f"Product '{name}' generated negative total profit "
+                        f"of {row['profit']:,.2f}."
+                    )
+
+            # 7. Quantity/profit relationship is supporting evidence only.
+            if quantity_col:
+                qty_data = valid_profit[[quantity_col, profit_col]].dropna()
+                if len(qty_data) >= 3:
+                    corr = qty_data[quantity_col].corr(qty_data[profit_col])
+                    if pd.notna(corr) and corr < -0.30:
+                        causes.append(
+                            f"Quantity and profit have a negative association "
+                            f"(correlation {corr:.2f}); higher-volume records do not "
+                            f"consistently correspond to higher profit."
+                        )
+
+            causes = list(dict.fromkeys(causes))
+            if not causes:
+                causes = self._fallback(work)
+
+            logger.info("Root Cause Agent generated %s findings", len(causes))
+            return causes[:10]
+
+        except Exception as exc:
+            logger.exception("Root Cause Agent failed: %s", exc)
+            return []
 
     @staticmethod
-    def _find_column(
-        df,
-        candidates
-    ):
-
-        normalized = {
-            str(col).lower().strip(): col
-            for col in df.columns
-        }
-
+    def _find_column(df, candidates):
+        normalize = lambda value: "".join(
+            ch for ch in str(value).lower() if ch.isalnum()
+        )
+        lookup = {normalize(col): col for col in df.columns}
         for candidate in candidates:
-
-            candidate_lower = (
-                candidate.lower().strip()
-            )
-
-            if candidate_lower in normalized:
-
-                return normalized[
-                    candidate_lower
-                ]
-
-        # Partial matching
-
-        for col in df.columns:
-
-            col_lower = str(col).lower()
-
-            for candidate in candidates:
-
-                if candidate.lower() in col_lower:
-
-                    return col
-
+            key = normalize(candidate)
+            if key in lookup:
+                return lookup[key]
         return None
 
-    # =========================================================
-    # METRIC SELECTION
-    # =========================================================
+    @staticmethod
+    def _group_profit(df, dimension, profit_col, sales_col=None):
+        cols = [dimension, profit_col]
+        if sales_col:
+            cols.append(sales_col)
+        temp = df[cols].copy().dropna(subset=[dimension, profit_col])
+        aggregations = {
+            "profit": (profit_col, "sum"),
+            "records": (profit_col, "size"),
+        }
+        if sales_col:
+            aggregations["sales"] = (sales_col, "sum")
+        grouped = temp.groupby(dimension, dropna=True).agg(**aggregations)
+        if sales_col:
+            grouped["margin"] = np.where(
+                grouped["sales"] > 0,
+                grouped["profit"] / grouped["sales"] * 100,
+                np.nan,
+            )
+        return grouped.sort_values("profit")
 
     @staticmethod
-    def _choose_metric(
-        df,
-        numeric_columns
-    ):
-
-        preferred = [
-            "total_profit",
-            "profit",
-            "sales",
-            "revenue",
-            "amount",
-            "billing_amount",
-            "admission_deposit",
-            "total_count",
-            "count",
-        ]
-
-        for preferred_name in preferred:
-
-            for col in numeric_columns:
-
-                if (
-                    str(col).lower()
-                    == preferred_name
-                ):
-
-                    return col
-
-        return numeric_columns[-1]
+    def _fallback(df):
+        numeric = list(df.select_dtypes(include="number").columns)
+        if numeric:
+            return [
+                "Profit-specific root causes could not be assessed because no "
+                "recognized profit column was found. Available numeric fields "
+                f"include: {', '.join(map(str, numeric[:5]))}."
+            ]
+        return ["Insufficient numeric data is available for root-cause analysis."]

@@ -7,6 +7,12 @@ logger = setup_logger(__name__)
 
 
 class RecommendationAgent:
+    """
+    Converts measured findings into practical actions.
+
+    Returns a list of strings to remain compatible with the existing
+    AnalyticsPipeline and Dashboard response contract.
+    """
 
     def generate(
         self,
@@ -14,304 +20,199 @@ class RecommendationAgent:
         question: str,
         insights,
         root_cause,
-        anomalies
+        anomalies,
+        source_df=None,
     ):
+        analysis_df = (
+            source_df
+            if isinstance(source_df, pd.DataFrame) and not source_df.empty
+            else df
+        )
 
-        if df is None or df.empty:
+        if not isinstance(analysis_df, pd.DataFrame) or analysis_df.empty:
             return []
 
         try:
-
-            numeric_columns = list(
-                df.select_dtypes(
-                    include="number"
-                ).columns
-            )
-
-            if not numeric_columns:
-
-                return [
-                    "Review the categorical "
-                    "distribution and identify "
-                    "areas requiring further analysis."
-                ]
-
-            metric_col = self._choose_metric(
-                df,
-                numeric_columns
-            )
-
-            values = pd.to_numeric(
-                df[metric_col],
-                errors="coerce"
-            ).dropna()
-
-            if values.empty:
-                return []
-
             recommendations = []
+            metric_col = self._choose_metric(analysis_df)
+            metric_name = str(metric_col).lower() if metric_col is not None else ""
 
-            entity_col = self._find_entity_column(
-                df,
-                metric_col
+            causes = self._as_text_list(root_cause)
+            anomaly_items = self._as_text_list(anomalies)
+            cause_text = " ".join(causes).lower()
+            question_text = str(question or "").lower()
+            combined = f"{question_text} {cause_text}"
+
+            profit_col = self._find_column(
+                analysis_df, ["profit", "total_profit", "net_profit", "profit_amount"]
+            )
+            discount_col = self._find_column(
+                analysis_df, ["discount", "discount_rate", "discount_percent"]
             )
 
-            # -------------------------------------------------
-            # SINGLE VALUE
-            # -------------------------------------------------
+            # Avoid recalculating loss totals from a limited SQL result when
+            # RootCauseAgent already supplied full-dataset loss evidence.
+            has_loss_finding = any(
+                "negative profit" in cause.lower()
+                or "loss-making" in cause.lower()
+                for cause in causes
+            )
+            if profit_col and not has_loss_finding:
+                profit = pd.to_numeric(
+                    analysis_df[profit_col], errors="coerce"
+                ).dropna()
+                if not profit.empty and (profit < 0).any():
+                    loss_count = int((profit < 0).sum())
+                    loss_total = abs(float(profit[profit < 0].sum()))
+                    recommendations.append(
+                        f"The current result contains {loss_count:,} loss-making "
+                        f"row(s) with combined negative profit of -{loss_total:,.2f}. "
+                        f"Review their selling prices, direct costs, discount levels, "
+                        f"and fulfillment costs before changing product or customer strategy."
+                    )
 
-            if len(df) == 1:
-
+            discount_signal = any(
+                term in combined
+                for term in ["discount", "discount band", "discount and profit"]
+            )
+            if discount_col and discount_signal:
                 recommendations.append(
-                    "Use the reported KPI as a "
-                    "baseline and monitor it over time "
-                    "to identify meaningful changes."
+                    "Introduce discount guardrails: define approval thresholds, "
+                    "set minimum margin checks, and review high-discount transactions "
+                    "against their realized profit. Validate the policy with a "
+                    "controlled before/after comparison."
                 )
 
-                if anomalies:
-
-                    recommendations.append(
-                        "Investigate the detected anomalies "
-                        "before making operational decisions."
-                    )
-
-                logger.info(
-                    "Recommendation Agent generated recommendations"
-                )
-
-                return recommendations
-
-            # -------------------------------------------------
-            # TOP ENTITY
-            # -------------------------------------------------
-
-            if entity_col:
-
-                top_index = values.idxmax()
-
-                top_name = str(
-                    df.loc[
-                        top_index,
-                        entity_col
-                    ]
-                )
-
-                top_value = float(
-                    df.loc[
-                        top_index,
-                        metric_col
-                    ]
-                )
-
-                total = float(
-                    values.sum()
-                )
-
-                contribution = (
-                    top_value / total * 100
-                ) if total else 0
-
-                entity_name = (
-                    self._friendly_entity(
-                        entity_col
-                    )
-                )
-
+            if any(
+                term in combined
+                for term in ["sub-category", "subcategory", "category"]
+            ):
                 recommendations.append(
-                    f"Prioritize monitoring and "
-                    f"learning from the top-performing "
-                    f"{entity_name.lower()} "
-                    f"'{top_name}'."
+                    "Review the identified low-profit categories and sub-categories "
+                    "individually. Check product mix, pricing, supplier cost, returns, "
+                    "and discount practices before discontinuing or repricing items."
                 )
 
-                if contribution >= 50:
+            if "region" in combined:
+                recommendations.append(
+                    "Investigate the lowest-margin region by comparing its product mix, "
+                    "discount rate, shipping/fulfillment costs, and customer mix with "
+                    "higher-margin regions."
+                )
 
+            if any(term in combined for term in ["product", "loss-making product"]):
+                recommendations.append(
+                    "Create a product-level profitability review for loss-making items. "
+                    "Consider repricing, supplier negotiation, assortment changes, or "
+                    "targeted promotion limits only after validating unit economics."
+                )
+
+            if any(term in combined for term in ["customer", "client"]):
+                recommendations.append(
+                    "Review customer-level contribution using both revenue and profit; "
+                    "avoid prioritizing high-revenue accounts that consistently produce "
+                    "negative or very low margins."
+                )
+
+            if anomaly_items:
+                recommendations.append(
+                    f"Investigate the {len(anomaly_items)} detected anomalous "
+                    f"observation(s), verify the underlying records, and determine "
+                    f"whether each reflects a data-quality issue or a genuine business event."
+                )
+
+            if not recommendations:
+                if "profit" in metric_name:
                     recommendations.append(
-                        "Performance is highly concentrated; "
-                        "diversify across additional entities "
-                        "to reduce dependency risk."
+                        "Track profit and profit margin together, then investigate "
+                        "the segments with the weakest contribution."
                     )
-
-                elif contribution >= 30:
-
+                elif any(
+                    word in metric_name
+                    for word in ["sales", "revenue", "amount", "billing", "cost"]
+                ):
                     recommendations.append(
-                        "Monitor concentration levels and "
-                        "identify additional entities that "
-                        "can improve overall performance."
+                        "Compare the strongest and weakest segments using both volume "
+                        "and profitability before allocating additional resources."
                     )
-
+                elif metric_name:
+                    recommendations.append(
+                        f"Monitor {metric_name.replace('_', ' ')} over time and compare "
+                        f"its distribution across relevant business segments."
+                    )
                 else:
-
                     recommendations.append(
-                        "Performance is relatively distributed; "
-                        "continue monitoring for emerging "
-                        "leaders and underperformers."
+                        "Collect additional numeric and segment-level evidence before "
+                        "making operational recommendations."
                     )
 
-            # -------------------------------------------------
-            # METRIC-SPECIFIC
-            # -------------------------------------------------
-
-            metric = str(
-                metric_col
-            ).lower()
-
-            if "profit" in metric:
-
-                recommendations.append(
-                    "Review pricing, operating costs, "
-                    "and low-margin segments to identify "
-                    "profit improvement opportunities."
-                )
-
-            elif any(
-                word in metric
-                for word in [
-                    "sales",
-                    "revenue",
-                    "amount",
-                    "billing",
-                    "deposit",
-                    "cost",
-                ]
-            ):
-
-                recommendations.append(
-                    "Monitor the strongest and weakest "
-                    "segments and prioritize actions "
-                    "that improve the overall financial metric."
-                )
-
-            elif (
-                "stay" in metric
-                or "length" in metric
-            ):
-
-                recommendations.append(
-                    "Investigate unusually high or low "
-                    "length-of-stay values and compare "
-                    "them across departments or admission groups."
-                )
-
-            elif (
-                "count" in metric
-                or "number" in metric
-            ):
-
-                recommendations.append(
-                    "Monitor changes in population or "
-                    "record volume over time and investigate "
-                    "unexpected spikes or declines."
-                )
-
-            # -------------------------------------------------
-            # ANOMALIES
-            # -------------------------------------------------
-
-            if anomalies:
-
-                recommendations.append(
-                    f"Investigate the {len(anomalies)} "
-                    "detected anomalous observations "
-                    "before drawing conclusions."
-                )
-
-            # -------------------------------------------------
-            # ROOT CAUSE
-            # -------------------------------------------------
-
-            if root_cause:
-
-                recommendations.append(
-                    "Use the root-cause findings to "
-                    "prioritize the dimensions with the "
-                    "largest measurable impact."
-                )
-
+            recommendations = list(dict.fromkeys(recommendations))
             logger.info(
-                "Recommendation Agent generated recommendations"
+                "Recommendation Agent generated %s recommendations",
+                len(recommendations),
             )
+            return recommendations[:8]
 
-            return recommendations
-
-        except Exception as e:
-
-            logger.error(
-                f"Recommendation Agent failed: {e}"
-            )
-
+        except Exception as exc:
+            logger.exception("Recommendation Agent failed: %s", exc)
             return [
-                "No recommendations available."
+                "Recommendations could not be generated from the available data."
             ]
 
     @staticmethod
-    def _choose_metric(
-        df,
-        numeric_columns
-    ):
-
-        preferred = [
-            "total_profit",
-            "profit",
-            "sales",
-            "revenue",
-            "amount",
-            "billing_amount",
-            "admission_deposit",
-            "total_count",
-            "count",
-        ]
-
-        for preferred_name in preferred:
-
-            for col in numeric_columns:
-
-                if str(col).lower() == preferred_name:
-                    return col
-
-        return numeric_columns[-1]
+    def _as_text_list(items):
+        if items is None:
+            return []
+        if isinstance(items, str):
+            return [items] if items.strip() else []
+        if isinstance(items, dict):
+            return [
+                str(value)
+                for value in items.values()
+                if value is not None and str(value).strip()
+            ]
+        if isinstance(items, (list, tuple, set)):
+            output = []
+            for item in items:
+                if isinstance(item, dict):
+                    text = (
+                        item.get("message")
+                        or item.get("description")
+                        or item.get("explanation")
+                        or item.get("title")
+                    )
+                    if text:
+                        output.append(str(text))
+                elif item is not None and str(item).strip():
+                    output.append(str(item))
+            return output
+        return [str(items)]
 
     @staticmethod
-    def _find_entity_column(
-        df,
-        metric_col
-    ):
-
-        for col in df.columns:
-
-            if col == metric_col:
-                continue
-
-            if not pd.api.types.is_numeric_dtype(
-                df[col]
-            ):
-
-                return col
-
+    def _find_column(df, candidates):
+        normalize = lambda value: "".join(
+            ch for ch in str(value).lower() if ch.isalnum()
+        )
+        lookup = {normalize(col): col for col in df.columns}
+        for candidate in candidates:
+            key = normalize(candidate)
+            if key in lookup:
+                return lookup[key]
         return None
 
-    @staticmethod
-    def _friendly_entity(
-        column
-    ):
+    @classmethod
+    def _choose_metric(cls, df):
+        numeric_columns = list(df.select_dtypes(include="number").columns)
+        if not numeric_columns:
+            return None
 
-        mapping = {
-            "patientid": "patient",
-            "patient_id": "patient",
-            "customer_name": "customer",
-            "customer_id": "customer",
-            "product_name": "product",
-            "department": "department",
-            "diagnosis": "diagnosis",
-            "region": "region",
-            "hospital_code": "hospital",
-        }
-
-        key = str(column).lower()
-
-        return mapping.get(
-            key,
-            str(column)
-            .replace("_", " ")
-            .lower()
-        )
+        preferred = [
+            "profit", "total_profit", "net_profit",
+            "sales", "revenue", "total_sales",
+            "amount", "billing_amount", "total_count", "count",
+        ]
+        lookup = {str(col).lower(): col for col in numeric_columns}
+        for name in preferred:
+            if name in lookup:
+                return lookup[name]
+        return numeric_columns[0]

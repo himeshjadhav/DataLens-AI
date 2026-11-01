@@ -1868,11 +1868,225 @@ class SQLGeneratorAgent:
 
 
 
-        parsed_intent[
+        # Recover an explicit department mentioned in the question when
+        # the parser/LLM omitted that filter. This is dataset-aware and only
+        # runs when the loaded dataset actually contains a department column.
+        question_lower = str(question or "").lower()
+        department_column = None
+        department_df = None
 
-            "filters"
+        try:
+            meta = store.get_meta(dataset_id)
+            department_df = meta.get("df") if meta else None
+            if department_df is not None:
+                department_column = next(
+                    (
+                        str(column)
+                        for column in department_df.columns
+                        if str(column).strip().lower() == "department"
+                    ),
+                    None,
+                )
+        except Exception as exc:
+            logger.debug("Department schema inspection skipped: %s", exc)
 
-        ] = filters
+        if department_column and department_df is not None:
+            def _normalise_text(value):
+                return re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
+
+            # Treat a semantic alias (e.g. "department") as the same physical
+            # filter column to avoid inserting duplicate department filters.
+            has_department_filter = any(
+                isinstance(item, dict)
+                and str(
+                    self._resolve_dimension(
+                        item.get("column", ""),
+                        schema
+                    ) or item.get("column", "")
+                ).strip().lower() == department_column.lower()
+                for item in filters
+            )
+
+            if not has_department_filter:
+                normalized_question = f" {_normalise_text(question_lower)} "
+                department_values = [
+                    value
+                    for value in department_df[department_column].dropna().unique()
+                    if str(value).strip()
+                ]
+
+                # Prefer the longest matching category name so multi-word
+                # department names are not confused with shorter names.
+                department_values.sort(
+                    key=lambda value: len(_normalise_text(value)),
+                    reverse=True,
+                )
+
+                for department_value in department_values:
+                    normalized_value = _normalise_text(department_value)
+                    if normalized_value and (
+                        f" {normalized_value} " in normalized_question
+                    ):
+                        filters.append({
+                            "column": department_column,
+                            "operator": "=",
+                            "value": department_value,
+                        })
+                        logger.info(
+                            "Recovered department filter from question: %s=%s",
+                            department_column,
+                            department_value,
+                        )
+                        break
+
+        # Infer attrition filtering for employee-left questions.
+        # Preserve existing filters, such as Department = 'Sales'.
+        asks_who_left = (
+            any(
+                term in question_lower
+                for term in (
+                    "left", "leaving", "leave", "resigned",
+                    "resignation", "quit", "quitting",
+                )
+            )
+            and any(
+                term in question_lower
+                for term in ("employee", "employees", "staff", "worker", "workers")
+            )
+        )
+
+        # A rate must use the full eligible population as its denominator;
+        # do not turn a percentage question into a filtered count query.
+        asks_for_rate = (
+            any(
+                term in question_lower
+                for term in ("percentage", "percent", "rate", "proportion")
+            )
+            or parsed_intent.get("semantic_operation") == "binary_rate"
+        )
+
+        # Comparison/distribution questions must include both Attrition values.
+        # Examples: "stayed versus left", "attrition distribution", or
+        # "show a pie chart of employees who stayed and left".
+        asks_attrition_comparison = (
+            any(
+                term in question_lower
+                for term in (
+                    "versus", " vs ", "compare", "comparison",
+                    "distribution", "breakdown", "stayed", "stay",
+                    "both", "pie chart", "donut chart",
+                )
+            )
+            and any(
+                term in question_lower
+                for term in ("attrition", "employee", "employees", "left", "stayed", "stay")
+            )
+        )
+
+        if asks_attrition_comparison:
+            # Find the physical Attrition column from the semantic schema or data.
+            attrition_column = None
+            for key, value in schema.items():
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                if key.lower() == "attrition_column" or value.strip().lower() == "attrition":
+                    attrition_column = value.strip()
+                    break
+
+            if not attrition_column:
+                try:
+                    meta = store.get_meta(dataset_id)
+                    df = meta.get("df") if meta else None
+                    if df is not None:
+                        attrition_column = next(
+                            (str(column) for column in df.columns
+                             if str(column).strip().lower() == "attrition"),
+                            None,
+                        )
+                except Exception as exc:
+                    logger.debug("Dataset attrition inspection skipped: %s", exc)
+
+            if attrition_column:
+                # Remove only Attrition filters; keep unrelated filters such as Department.
+                filters = [
+                    item for item in filters
+                    if not (
+                        isinstance(item, dict)
+                        and str(item.get("column", "")).strip().lower() == attrition_column.lower()
+                    )
+                ]
+                if attrition_column not in dimensions:
+                    dimensions.append(attrition_column)
+                parsed_intent["dimensions"] = dimensions
+                parsed_intent["metric"] = "*"
+                parsed_intent["aggregation"] = "count"
+                parsed_intent["intent"] = "aggregate"
+                parsed_intent.pop("semantic_operation", None)
+                parsed_intent.pop("rate_column", None)
+                logger.info("Configured attrition comparison grouped by %s", attrition_column)
+
+        elif asks_who_left and not asks_for_rate:
+            attrition_column = None
+
+            for key, value in schema.items():
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                if (
+                    key.lower() == "attrition_column"
+                    or value.strip().lower() == "attrition"
+                ):
+                    attrition_column = value.strip()
+                    break
+
+            # If semantic schema has no mapping, inspect the loaded dataset.
+            if not attrition_column:
+                try:
+                    meta = store.get_meta(dataset_id)
+                    df = meta.get("df") if meta else None
+                    if df is not None:
+                        attrition_column = next(
+                            (
+                                str(column)
+                                for column in df.columns
+                                if str(column).strip().lower() == "attrition"
+                            ),
+                            None,
+                        )
+                except Exception as exc:
+                    logger.debug("Dataset schema inspection skipped: %s", exc)
+
+            if attrition_column:
+                # Keep existing filters. Add Attrition = Yes only if missing.
+                has_attrition_filter = any(
+                    isinstance(item, dict)
+                    and str(item.get("column", "")).strip().lower()
+                    == attrition_column.lower()
+                    for item in filters
+                )
+
+                if not has_attrition_filter:
+                    filters.append({
+                        "column": attrition_column,
+                        "operator": "=",
+                        "value": "Yes",
+                    })
+
+                # A direct count question should return one scalar result.
+                if any(
+                    term in question_lower
+                    for term in ("how many", "number of", "count of")
+                ):
+                    parsed_intent["intent"] = "count"
+                    parsed_intent["aggregation"] = "count"
+                    parsed_intent["metric"] = "*"
+                    parsed_intent["dimensions"] = []
+                    dimensions = []
+
+                logger.info(
+                    "Applied employee attrition filter while preserving existing filters"
+                )
+
+        parsed_intent["filters"] = filters
 
 
 
@@ -2358,110 +2572,47 @@ Return SQL only.
 
 
 
-    def _apply_limit(
+    def _apply_limit(self, sql: str, intent: dict) -> str:
+        """Apply safe row limits without limiting scalar aggregate results."""
+        sql = str(sql).strip().rstrip(";")
 
-        self,
-
-        sql: str,
-
-        intent: dict
-
-    ) -> str:
-
-
-
-        limit = intent.get(
-
-            "limit",
-
-            10
-
+        has_aggregate = bool(
+            re.search(
+                r"\b(COUNT|SUM|AVG|MIN|MAX)\s*\(",
+                sql,
+                flags=re.IGNORECASE,
+            )
+        )
+        has_group_by = bool(
+            re.search(r"\bGROUP\s+BY\b", sql, flags=re.IGNORECASE)
         )
 
-
-
-        if limit is None:
-
-            limit = 100
-
-
-
-        try:
-
-
-
-            limit = max(
-
-                1,
-
-                min(
-
-                    int(limit),
-
-                    100
-
-                )
-
+        # A scalar aggregate returns one row; LIMIT is unnecessary.
+        if has_aggregate and not has_group_by:
+            return re.sub(
+                r"\s+LIMIT\s+\d+\s*$",
+                "",
+                sql,
+                flags=re.IGNORECASE,
             )
 
-
-
-        except Exception:
-
-
-
+        # Bound grouped and non-aggregate result sets.
+        try:
+            limit = max(1, min(int(intent.get("limit") or 10), 100))
+        except (TypeError, ValueError):
             limit = 10
 
-
-
-        if re.search(
-
-            r"\bLIMIT\s+\d+",
-
-            sql,
-
-            flags=re.IGNORECASE
-
-        ):
-
-
-
+        if re.search(r"\bLIMIT\s+\d+\s*$", sql, flags=re.IGNORECASE):
             sql = re.sub(
-
-                r"\bLIMIT\s+\d+",
-
+                r"\bLIMIT\s+\d+\s*$",
                 f"LIMIT {limit}",
-
                 sql,
-
-                flags=re.IGNORECASE
-
+                flags=re.IGNORECASE,
             )
-
-
-
         else:
-
-
-
-            sql += (
-
-                f"\nLIMIT {limit}"
-
-            )
-
-
+            sql += f"\nLIMIT {limit}"
 
         return sql
-
-
-
-    # =====================================================
-
-    # TEMPLATE SQL
-
-    # =====================================================
-
 
 
     def _template_sql(
@@ -2886,7 +3037,6 @@ FROM {table}
 
 {where_sql}
 
-LIMIT 100
 
 """.strip()
 

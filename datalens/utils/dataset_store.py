@@ -330,6 +330,27 @@ class DatasetStore:
         Register DataFrame into DuckDB.
         """
 
+        # If a dataset with the same ID is already registered
+        # (e.g. re-uploading the same filename), close the old
+        # connection first so it is not leaked.
+        existing = self._datasets.get(
+            dataset_id
+        )
+
+        if existing:
+
+            old_con = existing.get("con")
+
+            if old_con is not None:
+
+                try:
+
+                    old_con.close()
+
+                except Exception:
+
+                    pass
+
         con = duckdb.connect(
             database=":memory:"
         )
@@ -701,6 +722,53 @@ class DatasetStore:
         return self._datasets.get(
             dataset_id
         )
+
+    # =========================================================
+    # DELETE DATASET
+    # =========================================================
+
+    def delete(
+        self,
+        dataset_id: str
+    ) -> bool:
+
+        """
+        Remove a dataset from the registry and close its
+        DuckDB connection (which frees the table and its
+        in-memory data).
+
+        Returns True if the dataset existed, False otherwise.
+        """
+
+        meta = self._datasets.pop(
+            dataset_id,
+            None
+        )
+
+        if meta is None:
+
+            return False
+
+        con = meta.get("con")
+
+        if con is not None:
+
+            try:
+
+                con.close()
+
+            except Exception:
+
+                logger.exception(
+                    f"Could not close DuckDB connection "
+                    f"for '{dataset_id}'"
+                )
+
+        logger.info(
+            f"Deleted dataset '{dataset_id}'"
+        )
+
+        return True
 
     # =========================================================
     # LIST DATASETS

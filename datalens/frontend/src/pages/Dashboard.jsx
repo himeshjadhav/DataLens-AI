@@ -13,8 +13,16 @@ import History from "./History";
 import Reports from "./Reports";
 import Settings from "./Settings";
 
-import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
+const saveAs = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 // ───────────────── CONSTANTS & HELPERS ─────────────────
 
@@ -495,7 +503,7 @@ export default function Dashboard({ darkMode, setDarkMode, user }) {
 
   // ───────────────── EXPORT EXCEL ─────────────────
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     const headers = response?.table?.headers;
     const rawRows = response?.table?.rows;
 
@@ -504,18 +512,16 @@ export default function Dashboard({ darkMode, setDarkMode, user }) {
       return;
     }
 
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      headers,
-      ...rawRows.map(toRowArray),
-    ]);
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Results");
-
-    const excelBuffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
-    const fileData = new Blob([excelBuffer], { type: "application/octet-stream" });
-
-    saveAs(fileData, "analysis.xlsx");
+    try {
+      const res = await axios.post(`${API_BASE}/api/export/download`, {
+        query_id: response.query_id,
+        format: "excel",
+      }, { responseType: "blob" });
+      saveAs(res.data, "analysis.xlsx");
+    } catch (err) {
+      console.error("Excel export failed:", err);
+      alert("Unable to export this result. Run the query again and retry.");
+    }
   };
 
   // ───────────────── FILTER DATASETS ─────────────────

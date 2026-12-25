@@ -9,11 +9,13 @@ from fastapi.responses import JSONResponse
 from schemas import QueryRequest
 
 from agents.pipeline import AnalyticsPipeline
+from utils.history_store import HistoryStore
 
 
 router = APIRouter()
 
 pipeline = AnalyticsPipeline()
+history = HistoryStore()
 
 
 @router.post("/run")
@@ -29,6 +31,9 @@ async def run_query(request: QueryRequest):
     try:
 
         result = await pipeline.run(request)
+
+        if not result.error:
+            history.add(result)
 
         return JSONResponse(
             content=jsonable_encoder(result)

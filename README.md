@@ -153,8 +153,22 @@ Start the backend and upload the source datasets. Update the `dataset_id` values
 python evaluation/run_evaluation.py evaluation/cases.expanded100.json --base-url http://localhost:8000 --output evaluation/results.expanded100.json
 ```
 
-Use the path to your edited copy in the command if you saved it under a different name. The runner saves per-question results and a scorecard. The benchmark builder expects the original source CSVs at the paths referenced in the builder.
+Use the path to your edited copy in the command if you saved it under a different name. The runner saves per-question results and a scorecard.
+
+The benchmark builder expects these source files in `datalens/data/uploads/`.
+
+| Dataset | Expected filename |
+| --- | --- |
+| IBM HR Analytics Employee Attrition and Performance | `IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised.csv` |
+| Sample Superstore | `Sample - Superstore_UTF8.csv` |
+| Synthetic hospital data | `HospitalSynthetic1_cleaned.csv` |
+
+These files are excluded from Git. Use the same source versions for comparable results and check their redistribution terms. The healthcare file must use the column names and category encoding expected by the builder.
 
 ## Configuration
 
 The frontend defaults to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` in `datalens/frontend/.env` to change it. Set `DATALENS_CORS_ORIGINS` on the backend to a comma-separated list of frontend origins when using a different address.
+
+## License
+
+The project is available under the [MIT License](LICENSE). Dataset licenses are separate.

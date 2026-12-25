@@ -19,7 +19,7 @@ class HistoryStore:
             "total_ms": response.agent_trace.total_ms,
             "has_chart": response.chart_data is not None,
             "has_table": response.table is not None,
-            "table": response.table.dict() if response.table else None,
+            "table": (response.table.model_dump() if hasattr(response.table, "model_dump") else response.table) if response.table else None,
             "created_at": datetime.utcnow().isoformat(),
         })
         if len(self._history) > 500:

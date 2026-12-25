@@ -1,0 +1,195 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 4,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 75.0,
+    "verified_cases": 4,
+    "chart_success_rate_pct": 100.0,
+    "chart_cases": 1,
+    "average_response_time_ms": 35576.62,
+    "p95_response_time_ms": 42444.5,
+    "average_pipeline_time_ms": 33498.5,
+    "average_parser_time_ms": 33439.5,
+    "average_sql_generation_time_ms": 16.25,
+    "average_executor_time_ms": 15.5,
+    "likely_cached_responses": 0,
+    "uncached_stage_timing_samples": 4,
+    "dataset_coverage_pct": 50.0,
+    "datasets_tested": 2,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "hr-count": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "retail-numeric-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-top-n": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "hr-count-by-department",
+      "dataset_id": "benchmark_hr_verify2",
+      "group": "hr-count",
+      "question": "Show the number of employees in each department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 42444.5,
+      "pipeline_ms": 40356,
+      "likely_cache_hit": false,
+      "parser_ms": 40285,
+      "sql_gen_ms": 11,
+      "executor_ms": 27,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"department\",\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_hr_verify2\n\n\n\nGROUP BY \"department\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "department": "Research & Development",
+          "total_count": "961"
+        },
+        {
+          "department": "Sales",
+          "total_count": "446"
+        },
+        {
+          "department": "Human Resources",
+          "total_count": "63"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-gender-and-attrition",
+      "dataset_id": "benchmark_hr_verify2",
+      "group": "hr-multiple-dimensions",
+      "question": "Count employees by gender and attrition",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 29566.31,
+      "pipeline_ms": 27496,
+      "likely_cache_hit": false,
+      "parser_ms": 27464,
+      "sql_gen_ms": 7,
+      "executor_ms": 11,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"attrition\",\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_hr_verify2\n\n\n\nGROUP BY \"attrition\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "attrition": "No",
+          "total_count": "1233"
+        },
+        {
+          "attrition": "Yes",
+          "total_count": "237"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-top-subcategories",
+      "dataset_id": "benchmark_retail_verify2",
+      "group": "retail-top-n",
+      "question": "Top 5 sub-categories by total sales",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 36259.32,
+      "pipeline_ms": 34200,
+      "likely_cache_hit": false,
+      "parser_ms": 34114,
+      "sql_gen_ms": 29,
+      "executor_ms": 11,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"sub_category\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_benchmark_retail_verify2\n\n\n\nGROUP BY \"sub_category\"\n\nORDER BY sum_sales DESC\n\nLIMIT 5",
+      "actual_rows": [
+        {
+          "sub_category": "Phones",
+          "sum_sales": "330007.0540000001"
+        },
+        {
+          "sub_category": "Chairs",
+          "sum_sales": "328449.10300000076"
+        },
+        {
+          "sub_category": "Storage",
+          "sum_sales": "223843.60800000012"
+        },
+        {
+          "sub_category": "Tables",
+          "sum_sales": "206965.5320000001"
+        },
+        {
+          "sub_category": "Binders",
+          "sum_sales": "203412.7330000001"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-quantity-at-least-five",
+      "dataset_id": "benchmark_retail_verify2",
+      "group": "retail-numeric-filter",
+      "question": "Count records where quantity is at least 5",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 34036.37,
+      "pipeline_ms": 31942,
+      "likely_cache_hit": false,
+      "parser_ms": 31895,
+      "sql_gen_ms": 18,
+      "executor_ms": 13,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_retail_verify2\n\nWHERE \"quantity\" >= 5\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "3093"
+        }
+      ],
+      "retried": false
+    }
+  ]
+}

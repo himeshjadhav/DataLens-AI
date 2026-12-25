@@ -1,0 +1,142 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 2,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 50.0,
+    "verified_cases": 2,
+    "chart_success_rate_pct": null,
+    "chart_cases": 0,
+    "average_response_time_ms": 12725.94,
+    "p95_response_time_ms": 13089.09,
+    "average_pipeline_time_ms": 10678,
+    "average_parser_time_ms": 10615,
+    "average_sql_generation_time_ms": 22,
+    "average_executor_time_ms": 11,
+    "likely_cached_responses": 0,
+    "uncached_stage_timing_samples": 2,
+    "dataset_coverage_pct": 50.0,
+    "datasets_tested": 2,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "hr-categorical-count": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "retail-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "hr-overtime-count",
+      "dataset_id": "benchmark_hr_verify5",
+      "group": "hr-categorical-count",
+      "question": "Count employees by overtime status",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 12362.78,
+      "pipeline_ms": 10301,
+      "likely_cache_hit": false,
+      "parser_ms": 10262,
+      "sql_gen_ms": 13,
+      "executor_ms": 10,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"overtime\") AS total_count\n\nFROM ds_benchmark_hr_verify5\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "1470"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-category-subcategory",
+      "dataset_id": "benchmark_retail_verify5",
+      "group": "retail-multiple-dimensions",
+      "question": "Show sales by category and sub-category",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 13089.09,
+      "pipeline_ms": 11055,
+      "likely_cache_hit": false,
+      "parser_ms": 10968,
+      "sql_gen_ms": 31,
+      "executor_ms": 12,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"category\", \"sub_category\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_benchmark_retail_verify5\n\n\n\nGROUP BY \"category\", \"sub_category\"\n\nORDER BY sum_sales DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "category": "Technology",
+          "sub_category": "Phones",
+          "sum_sales": "330007.0540000001"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Chairs",
+          "sum_sales": "328449.10300000076"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Storage",
+          "sum_sales": "223843.60800000012"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Tables",
+          "sum_sales": "206965.5320000001"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Binders",
+          "sum_sales": "203412.7330000001"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Machines",
+          "sum_sales": "189238.63099999996"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Accessories",
+          "sum_sales": "167380.3180000001"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Copiers",
+          "sum_sales": "149528.02999999994"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Bookcases",
+          "sum_sales": "114879.99629999997"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Appliances",
+          "sum_sales": "107532.161"
+        }
+      ],
+      "retried": false
+    }
+  ]
+}

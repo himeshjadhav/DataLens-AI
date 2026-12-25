@@ -393,7 +393,8 @@ class SchemaAgent:
                             "salary", "wage", "cost", "price", "quantity",
                             "qty", "units", "balance", "distance", "weight",
                             "height", "duration", "hours", "age", "rate",
-                            "percent", "ratio", "score",
+                            "percent", "ratio", "score", "deposit", "stay",
+                            "visitor", "visitors",
                         }
                         name_parts = set(re.findall(r"[a-z0-9]+", lower))
                         named_category = bool(name_parts & category_name_terms)

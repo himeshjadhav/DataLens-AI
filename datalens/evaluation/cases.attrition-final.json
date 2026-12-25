@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "id": "hr-attrition-profile",
+      "group": "hr-attrition",
+      "dataset_id": "benchmark_hr_attrition_final",
+      "question": "Show attrition by department",
+      "expected_rows": [
+        {
+          "department": "Human Resources",
+          "total_employees": 63,
+          "employees_left": 12,
+          "attrition_rate": 19.047619047619047
+        },
+        {
+          "department": "Research & Development",
+          "total_employees": 961,
+          "employees_left": 133,
+          "attrition_rate": 13.839750260145681
+        },
+        {
+          "department": "Sales",
+          "total_employees": 446,
+          "employees_left": 92,
+          "attrition_rate": 20.62780269058296
+        }
+      ]
+    },
+    {
+      "id": "hr-gender-and-attrition",
+      "group": "hr-multiple-dimensions",
+      "dataset_id": "benchmark_hr_attrition_final",
+      "question": "Count employees by gender and attrition",
+      "expected_rows": [
+        {
+          "gender": "Male",
+          "attrition": "No",
+          "total_count": 732
+        },
+        {
+          "gender": "Female",
+          "attrition": "No",
+          "total_count": 501
+        },
+        {
+          "gender": "Male",
+          "attrition": "Yes",
+          "total_count": 150
+        },
+        {
+          "gender": "Female",
+          "attrition": "Yes",
+          "total_count": 87
+        }
+      ]
+    }
+  ]
+}

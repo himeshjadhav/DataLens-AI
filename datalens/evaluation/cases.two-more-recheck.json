@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "id": "hr-overtime-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "benchmark_hr_verify5",
+      "question": "Count employees by overtime status",
+      "expected_rows": [
+        {
+          "overtime": "No",
+          "total_count": 1054
+        },
+        {
+          "overtime": "Yes",
+          "total_count": 416
+        }
+      ]
+    },
+    {
+      "id": "retail-category-subcategory",
+      "group": "retail-multiple-dimensions",
+      "dataset_id": "benchmark_retail_verify5",
+      "question": "Show sales by category and sub-category",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "sub-category": "Phones",
+          "sum_sales": 330007.054
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Chairs",
+          "sum_sales": 328449.103
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Storage",
+          "sum_sales": 223843.608
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Tables",
+          "sum_sales": 206965.532
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Binders",
+          "sum_sales": 203412.733
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Machines",
+          "sum_sales": 189238.631
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Accessories",
+          "sum_sales": 167380.318
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Copiers",
+          "sum_sales": 149528.03
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Bookcases",
+          "sum_sales": 114879.9963
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Appliances",
+          "sum_sales": 107532.16100000001
+        }
+      ]
+    }
+  ]
+}

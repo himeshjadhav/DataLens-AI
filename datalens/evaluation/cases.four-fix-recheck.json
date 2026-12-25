@@ -1,0 +1,95 @@
+{
+  "cases": [
+    {
+      "id": "hr-count-by-department",
+      "group": "hr-count",
+      "dataset_id": "benchmark_hr_verify2",
+      "question": "Show the number of employees in each department",
+      "expected_rows": [
+        {
+          "department": "Research & Development",
+          "total_count": 961
+        },
+        {
+          "department": "Sales",
+          "total_count": 446
+        },
+        {
+          "department": "Human Resources",
+          "total_count": 63
+        }
+      ],
+      "expect_chart": true
+    },
+    {
+      "id": "hr-gender-and-attrition",
+      "group": "hr-multiple-dimensions",
+      "dataset_id": "benchmark_hr_verify2",
+      "question": "Count employees by gender and attrition",
+      "expected_rows": [
+        {
+          "gender": "Male",
+          "attrition": "No",
+          "total_count": 732
+        },
+        {
+          "gender": "Female",
+          "attrition": "No",
+          "total_count": 501
+        },
+        {
+          "gender": "Male",
+          "attrition": "Yes",
+          "total_count": 150
+        },
+        {
+          "gender": "Female",
+          "attrition": "Yes",
+          "total_count": 87
+        }
+      ]
+    },
+    {
+      "id": "retail-top-subcategories",
+      "group": "retail-top-n",
+      "dataset_id": "benchmark_retail_verify2",
+      "question": "Top 5 sub-categories by total sales",
+      "expected_rows": [
+        {
+          "sub-category": "Phones",
+          "sum_sales": 330007.054
+        },
+        {
+          "sub-category": "Chairs",
+          "sum_sales": 328449.103
+        },
+        {
+          "sub-category": "Storage",
+          "sum_sales": 223843.608
+        },
+        {
+          "sub-category": "Tables",
+          "sum_sales": 206965.532
+        },
+        {
+          "sub-category": "Binders",
+          "sum_sales": 203412.733
+        }
+      ]
+    },
+    {
+      "id": "retail-quantity-at-least-five",
+      "group": "retail-numeric-filter",
+      "dataset_id": "benchmark_retail_verify2",
+      "question": "Count records where quantity is at least 5",
+      "expected_rows": [
+        {
+          "total_count": 3093
+        }
+      ],
+      "expected_sql_contains": [
+        "5"
+      ]
+    }
+  ]
+}

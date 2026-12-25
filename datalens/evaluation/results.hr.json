@@ -1,0 +1,175 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 5,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 100.0,
+    "verified_cases": 5,
+    "chart_success_rate_pct": 100.0,
+    "chart_cases": 3,
+    "average_response_time_ms": 23845.17,
+    "p95_response_time_ms": 31476.76,
+    "average_pipeline_time_ms": 21789.2,
+    "average_parser_time_ms": 21726.8,
+    "average_sql_generation_time_ms": 1.4,
+    "average_executor_time_ms": 20,
+    "likely_cached_responses": 0,
+    "uncached_stage_timing_samples": 5,
+    "dataset_coverage_pct": 100.0,
+    "datasets_tested": 2,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "hr-attrition-analysis": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-grouping-and-count": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-numeric-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-aggregation": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-trend": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "hr-employee-count-by-department-deterministic-sql",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "group": "hr-grouping-and-count",
+      "question": "Show the number of employees in each department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 28472.68,
+      "pipeline_ms": 26403,
+      "likely_cache_hit": false,
+      "parser_ms": 26347,
+      "sql_gen_ms": 1,
+      "executor_ms": 22,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"department\",\n\n    COUNT(*) AS total_count\n\nFROM ds_IBM_HR_Analytics_Employee_Attrition_and_Performance_Revised\n\n\n\nGROUP BY \"department\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "retried": false
+    },
+    {
+      "id": "hr-monthly-income-range-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "group": "hr-numeric-filter",
+      "question": "How many employees have monthly income between 3000 and 8000?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 17263.92,
+      "pipeline_ms": 15224,
+      "likely_cache_hit": false,
+      "parser_ms": 15186,
+      "sql_gen_ms": 1,
+      "executor_ms": 13,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"monthlyincome\") AS total_count\n\nFROM ds_IBM_HR_Analytics_Employee_Attrition_and_Performance_Revised\n\nWHERE \"monthlyincome\" BETWEEN 3000 AND 8000\nLIMIT 100",
+      "retried": false
+    },
+    {
+      "id": "hr-attrition-profile-by-department",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "group": "hr-attrition-analysis",
+      "question": "Show attrition by department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 29691.18,
+      "pipeline_ms": 27618,
+      "likely_cache_hit": false,
+      "parser_ms": 27579,
+      "sql_gen_ms": 1,
+      "executor_ms": 18,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n    \"department\",\n    COUNT(*) AS total_employees,\n    SUM(\n        CASE\n            WHEN LOWER(TRIM(CAST(\"attrition\" AS VARCHAR))) = 'yes'\n            THEN 1\n            ELSE 0\n        END\n    ) AS employees_left,\n    100.0 * SUM(\n        CASE\n            WHEN LOWER(TRIM(CAST(\"attrition\" AS VARCHAR))) = 'yes'\n            THEN 1\n            ELSE 0\n        END\n    )\n        / NULLIF(COUNT(*), 0) AS attrition_rate\nFROM ds_IBM_HR_Analytics_Employee_Attrition_and_Performance_Revised\n\nGROUP BY \"department\"\nORDER BY attrition_rate DESC\nLIMIT 10",
+      "retried": false
+    },
+    {
+      "id": "retail-sales-by-region",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-aggregation",
+      "question": "Show total sales by region",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 12321.31,
+      "pipeline_ms": 10260,
+      "likely_cache_hit": false,
+      "parser_ms": 10184,
+      "sql_gen_ms": 0,
+      "executor_ms": 20,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"region\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_Sample___Superstore_UTF8\n\n\n\nGROUP BY \"region\"\n\nORDER BY sum_sales DESC\n\nLIMIT 10",
+      "retried": false
+    },
+    {
+      "id": "retail-monthly-sales-trend",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-trend",
+      "question": "Show monthly sales trend",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "row_count": true,
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 31476.76,
+      "pipeline_ms": 29441,
+      "likely_cache_hit": false,
+      "parser_ms": 29338,
+      "sql_gen_ms": 4,
+      "executor_ms": 27,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n    DATE_TRUNC('month', COALESCE(\n        TRY_CAST(\"order_date\" AS TIMESTAMP),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d/%m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d/%-m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m-%d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m-%-d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d-%m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d-%-m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%Y%m%d')\n    )) AS trend_period,\n    SUM(\"sales\") AS sum_sales\nFROM ds_Sample___Superstore_UTF8\n\nGROUP BY DATE_TRUNC('month', COALESCE(\n        TRY_CAST(\"order_date\" AS TIMESTAMP),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d/%m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d/%-m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m-%d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m-%-d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d-%m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d-%-m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%Y%m%d')\n    ))\nORDER BY DATE_TRUNC('month', COALESCE(\n        TRY_CAST(\"order_date\" AS TIMESTAMP),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d/%m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d/%-m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m-%d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m-%-d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d-%m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d-%-m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%Y%m%d')\n    )) ASC\nLIMIT 10",
+      "retried": false
+    }
+  ]
+}

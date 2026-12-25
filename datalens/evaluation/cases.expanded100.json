@@ -1,0 +1,2372 @@
+{
+  "cases": [
+    {
+      "id": "hr-count-by-department",
+      "group": "hr-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show the number of employees in each department",
+      "expected_rows": [
+        {
+          "department": "Research & Development",
+          "total_count": 961
+        },
+        {
+          "department": "Sales",
+          "total_count": 446
+        },
+        {
+          "department": "Human Resources",
+          "total_count": 63
+        }
+      ],
+      "expect_chart": true
+    },
+    {
+      "id": "hr-income-range-count",
+      "group": "hr-numeric-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "How many employees have monthly income between 3000 and 8000?",
+      "expected_rows": [
+        {
+          "total_count": 694
+        }
+      ],
+      "expected_sql_contains": [
+        "3000",
+        "8000"
+      ]
+    },
+    {
+      "id": "hr-attrition-profile",
+      "group": "hr-attrition",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show attrition by department",
+      "expected_rows": [
+        {
+          "department": "Human Resources",
+          "total_employees": 63,
+          "employees_left": 12,
+          "attrition_rate": 19.047619047619047
+        },
+        {
+          "department": "Research & Development",
+          "total_employees": 961,
+          "employees_left": 133,
+          "attrition_rate": 13.839750260145681
+        },
+        {
+          "department": "Sales",
+          "total_employees": 446,
+          "employees_left": 92,
+          "attrition_rate": 20.62780269058296
+        }
+      ]
+    },
+    {
+      "id": "hr-average-age-by-gender",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average age by gender",
+      "expected_rows": [
+        {
+          "gender": "Female",
+          "avg_age": 37.32993197278912
+        },
+        {
+          "gender": "Male",
+          "avg_age": 36.6530612244898
+        }
+      ]
+    },
+    {
+      "id": "hr-income-by-department",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show total monthly income by department",
+      "expected_rows": [
+        {
+          "department": "Research & Development",
+          "sum_monthlyincome": 6036284
+        },
+        {
+          "department": "Sales",
+          "sum_monthlyincome": 3103791
+        },
+        {
+          "department": "Human Resources",
+          "sum_monthlyincome": 419234
+        }
+      ]
+    },
+    {
+      "id": "hr-gender-and-attrition",
+      "group": "hr-multiple-dimensions",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by gender and attrition",
+      "expected_rows": [
+        {
+          "gender": "Male",
+          "attrition": "No",
+          "total_count": 732
+        },
+        {
+          "gender": "Female",
+          "attrition": "No",
+          "total_count": 501
+        },
+        {
+          "gender": "Male",
+          "attrition": "Yes",
+          "total_count": 150
+        },
+        {
+          "gender": "Female",
+          "attrition": "Yes",
+          "total_count": 87
+        }
+      ]
+    },
+    {
+      "id": "hr-age-over-50",
+      "group": "hr-numeric-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "How many employees are older than 50?",
+      "expected_rows": [
+        {
+          "total_count": 143
+        }
+      ],
+      "expected_sql_contains": [
+        "50"
+      ]
+    },
+    {
+      "id": "hr-attrition-rate-by-gender",
+      "group": "hr-binary-rate",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "What is the attrition rate by gender?",
+      "expected_rows": [
+        {
+          "gender": "Female",
+          "attrition_rate": 14.795918367346939
+        },
+        {
+          "gender": "Male",
+          "attrition_rate": 17.006802721088434
+        }
+      ]
+    },
+    {
+      "id": "hr-tenure-by-department",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average years at company by department",
+      "expected_rows": [
+        {
+          "department": "Sales",
+          "avg_yearsatcompany": 7.2847533632287
+        },
+        {
+          "department": "Human Resources",
+          "avg_yearsatcompany": 7.238095238095238
+        },
+        {
+          "department": "Research & Development",
+          "avg_yearsatcompany": 6.8647242455775235
+        }
+      ]
+    },
+    {
+      "id": "hr-overtime-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by overtime status",
+      "expected_rows": [
+        {
+          "overtime": "No",
+          "total_count": 1054
+        },
+        {
+          "overtime": "Yes",
+          "total_count": 416
+        }
+      ]
+    },
+    {
+      "id": "hr-sales-overtime",
+      "group": "hr-combined-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "How many Sales employees work overtime?",
+      "expected_rows": [
+        {
+          "total_count": 128
+        }
+      ]
+    },
+    {
+      "id": "hr-top-job-role-income",
+      "group": "hr-top-n",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Top 3 job roles by average monthly income",
+      "expected_rows": [
+        {
+          "jobrole": "Manager",
+          "avg_monthlyincome": 17181.676470588234
+        },
+        {
+          "jobrole": "Research Director",
+          "avg_monthlyincome": 16033.55
+        },
+        {
+          "jobrole": "Healthcare Representative",
+          "avg_monthlyincome": 7528.763358778626
+        }
+      ]
+    },
+    {
+      "id": "retail-sales-by-region",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total sales by region",
+      "expected_rows": [
+        {
+          "region": "West",
+          "sum_sales": 725457.8245
+        },
+        {
+          "region": "East",
+          "sum_sales": 678781.24
+        },
+        {
+          "region": "Central",
+          "sum_sales": 501239.8908
+        },
+        {
+          "region": "South",
+          "sum_sales": 391721.905
+        }
+      ],
+      "expect_chart": true
+    },
+    {
+      "id": "retail-monthly-sales-trend",
+      "group": "retail-trend",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show monthly sales trend",
+      "expect_chart": true,
+      "expected_row_count": 10,
+      "numeric_tolerance": 1e-05,
+      "expected_sql_contains": [
+        "DATE_TRUNC('month'",
+        "GROUP BY"
+      ],
+      "expected_rows": [
+        {
+          "sum_sales": 14236.895
+        },
+        {
+          "sum_sales": 4519.892
+        },
+        {
+          "sum_sales": 55691.009
+        },
+        {
+          "sum_sales": 28295.345
+        },
+        {
+          "sum_sales": 23648.287
+        },
+        {
+          "sum_sales": 34595.1276
+        },
+        {
+          "sum_sales": 33946.393
+        },
+        {
+          "sum_sales": 27909.4685
+        },
+        {
+          "sum_sales": 81777.3508
+        },
+        {
+          "sum_sales": 31453.393
+        }
+      ]
+    },
+    {
+      "id": "retail-profit-by-category",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total profit by category",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "sum_profit": 145454.9481
+        },
+        {
+          "category": "Office Supplies",
+          "sum_profit": 122490.8008
+        },
+        {
+          "category": "Furniture",
+          "sum_profit": 18451.2728
+        }
+      ]
+    },
+    {
+      "id": "retail-discount-by-ship-mode",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average discount by ship mode",
+      "expected_rows": [
+        {
+          "ship mode": "First Class",
+          "avg_discount": 0.1646098829648895
+        },
+        {
+          "ship mode": "Standard Class",
+          "avg_discount": 0.1600234584450402
+        },
+        {
+          "ship mode": "Same Day",
+          "avg_discount": 0.15239410681399632
+        },
+        {
+          "ship mode": "Second Class",
+          "avg_discount": 0.13889460154241648
+        }
+      ]
+    },
+    {
+      "id": "retail-quantity-by-segment",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total quantity by segment",
+      "expected_rows": [
+        {
+          "segment": "Consumer",
+          "sum_quantity": 19521
+        },
+        {
+          "segment": "Corporate",
+          "sum_quantity": 11608
+        },
+        {
+          "segment": "Home Office",
+          "sum_quantity": 6744
+        }
+      ]
+    },
+    {
+      "id": "retail-category-subcategory",
+      "group": "retail-multiple-dimensions",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show sales by category and sub-category",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "sub-category": "Phones",
+          "sum_sales": 330007.054
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Chairs",
+          "sum_sales": 328449.103
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Storage",
+          "sum_sales": 223843.608
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Tables",
+          "sum_sales": 206965.532
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Binders",
+          "sum_sales": 203412.733
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Machines",
+          "sum_sales": 189238.631
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Accessories",
+          "sum_sales": 167380.318
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Copiers",
+          "sum_sales": 149528.03
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Bookcases",
+          "sum_sales": 114879.9963
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Appliances",
+          "sum_sales": 107532.16100000001
+        }
+      ]
+    },
+    {
+      "id": "retail-top-subcategories",
+      "group": "retail-top-n",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Top 5 sub-categories by total sales",
+      "expected_rows": [
+        {
+          "sub-category": "Phones",
+          "sum_sales": 330007.054
+        },
+        {
+          "sub-category": "Chairs",
+          "sum_sales": 328449.103
+        },
+        {
+          "sub-category": "Storage",
+          "sum_sales": 223843.608
+        },
+        {
+          "sub-category": "Tables",
+          "sum_sales": 206965.532
+        },
+        {
+          "sub-category": "Binders",
+          "sum_sales": 203412.733
+        }
+      ]
+    },
+    {
+      "id": "retail-furniture-sales",
+      "group": "retail-category-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "What are total sales for Furniture?",
+      "expected_rows": [
+        {
+          "sum_sales": 741999.7953
+        }
+      ]
+    },
+    {
+      "id": "retail-quantity-at-least-five",
+      "group": "retail-numeric-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where quantity is at least 5",
+      "expected_rows": [
+        {
+          "total_count": 3093
+        }
+      ],
+      "expected_sql_contains": [
+        "5"
+      ]
+    },
+    {
+      "id": "retail-profit-by-region",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average profit by region",
+      "expected_rows": [
+        {
+          "region": "West",
+          "avg_profit": 33.84903181392445
+        },
+        {
+          "region": "East",
+          "avg_profit": 32.13580758426966
+        },
+        {
+          "region": "South",
+          "avg_profit": 28.85767302469136
+        },
+        {
+          "region": "Central",
+          "avg_profit": 17.092708781747742
+        }
+      ]
+    },
+    {
+      "id": "healthcare-average-deposit",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "What is the average admission deposit?",
+      "expected_rows": [
+        {
+          "avg_admission_deposit": 4620.9596
+        }
+      ]
+    },
+    {
+      "id": "healthcare-age-by-admission-type",
+      "group": "healthcare-encoded-category",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average patient age by type of admission",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "avg_age": 44.81289366432012
+        },
+        {
+          "type_of_admission": 0.0,
+          "avg_age": 44.337084673097536
+        },
+        {
+          "type_of_admission": "Trauma",
+          "avg_age": 41.96091954022989
+        }
+      ]
+    },
+    {
+      "id": "healthcare-count-by-admission-type",
+      "group": "healthcare-encoded-category",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions by type of admission",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "total_count": 2699
+        },
+        {
+          "type_of_admission": 0,
+          "total_count": 1866
+        },
+        {
+          "type_of_admission": "Trauma",
+          "total_count": 435
+        }
+      ]
+    },
+    {
+      "id": "healthcare-emergency-filter",
+      "group": "healthcare-encoded-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "How many emergency admissions are there?",
+      "expected_rows": [
+        {
+          "total_count": 2699
+        }
+      ],
+      "expected_sql_contains": [
+        "1"
+      ]
+    },
+    {
+      "id": "healthcare-stay-by-severity",
+      "group": "healthcare-encoded-category",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average stay by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_stay": 36.54460719041278
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_stay": 32.94981879007527
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_stay": 31.297583081571
+        }
+      ]
+    },
+    {
+      "id": "healthcare-count-by-hospital-type",
+      "group": "healthcare-encoded-category",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions by hospital type",
+      "expected_rows": [
+        {
+          "hospital_type_code": "Hospital Type A",
+          "total_count": 1983
+        },
+        {
+          "hospital_type_code": "Hospital Type B",
+          "total_count": 1190
+        },
+        {
+          "hospital_type_code": "Hospital Type C",
+          "total_count": 779
+        },
+        {
+          "hospital_type_code": "Hospital Type E",
+          "total_count": 465
+        },
+        {
+          "hospital_type_code": "Hospital Type D",
+          "total_count": 331
+        },
+        {
+          "hospital_type_code": "Hospital Type F",
+          "total_count": 156
+        },
+        {
+          "hospital_type_code": "Hospital Type G",
+          "total_count": 96
+        }
+      ]
+    },
+    {
+      "id": "healthcare-visitors-by-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average visitors by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_visitors_with_patient": 3.9680426098535286
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_visitors_with_patient": 3.4126010593810983
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_visitors_with_patient": 3.3338368580060425
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-by-region",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show maximum admission deposit by hospital region code",
+      "expected_rows": [
+        {
+          "hospital_region_code": 2,
+          "max_admission_deposit": 8539
+        },
+        {
+          "hospital_region_code": 1,
+          "max_admission_deposit": 8453
+        },
+        {
+          "hospital_region_code": 0,
+          "max_admission_deposit": 8311
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-range",
+      "group": "healthcare-numeric-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions with deposit between 5000 and 6000",
+      "expected_rows": [
+        {
+          "total_count": 1215
+        }
+      ],
+      "expected_sql_contains": [
+        "5000",
+        "6000"
+      ]
+    },
+    {
+      "id": "healthcare-admission-severity",
+      "group": "healthcare-multiple-dimensions",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average admission deposit by type of admission and severity of illness",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": 4918.812316715543
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": 4768.0
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": 4746.858316221766
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": 4653.7307692307695
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": 4614.722433460076
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": 4581.350769230769
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": 4515.009132420091
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": 4422.821951219512
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": 4198.529411764706
+        }
+      ]
+    },
+    {
+      "id": "hr-travel-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by business travel frequency",
+      "expected_rows": [
+        {
+          "businesstravel": "Travel_Rarely",
+          "total_count": 1043
+        },
+        {
+          "businesstravel": "Travel_Frequently",
+          "total_count": 277
+        },
+        {
+          "businesstravel": "Non-Travel",
+          "total_count": 150
+        }
+      ]
+    },
+    {
+      "id": "hr-job-role-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by job role",
+      "expected_rows": [
+        {
+          "jobrole": "Sales Executive",
+          "total_count": 326
+        },
+        {
+          "jobrole": "Research Scientist",
+          "total_count": 292
+        },
+        {
+          "jobrole": "Laboratory Technician",
+          "total_count": 259
+        },
+        {
+          "jobrole": "Manufacturing Director",
+          "total_count": 145
+        },
+        {
+          "jobrole": "Healthcare Representative",
+          "total_count": 131
+        },
+        {
+          "jobrole": "Manager",
+          "total_count": 102
+        },
+        {
+          "jobrole": "Sales Representative",
+          "total_count": 83
+        },
+        {
+          "jobrole": "Research Director",
+          "total_count": 80
+        },
+        {
+          "jobrole": "Human Resources",
+          "total_count": 52
+        }
+      ]
+    },
+    {
+      "id": "hr-education-field-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by education field",
+      "expected_rows": [
+        {
+          "educationfield": "Life Sciences",
+          "total_count": 606
+        },
+        {
+          "educationfield": "Medical",
+          "total_count": 464
+        },
+        {
+          "educationfield": "Marketing",
+          "total_count": 159
+        },
+        {
+          "educationfield": "Technical Degree",
+          "total_count": 132
+        },
+        {
+          "educationfield": "Other",
+          "total_count": 82
+        },
+        {
+          "educationfield": "Human Resources",
+          "total_count": 27
+        }
+      ]
+    },
+    {
+      "id": "hr-marital-status-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by marital status",
+      "expected_rows": [
+        {
+          "maritalstatus": "Married",
+          "total_count": 673
+        },
+        {
+          "maritalstatus": "Single",
+          "total_count": 470
+        },
+        {
+          "maritalstatus": "Divorced",
+          "total_count": 327
+        }
+      ]
+    },
+    {
+      "id": "hr-income-by-role",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average monthly income by job role",
+      "expected_rows": [
+        {
+          "jobrole": "Manager",
+          "avg_monthlyincome": 17181.676470588234
+        },
+        {
+          "jobrole": "Research Director",
+          "avg_monthlyincome": 16033.55
+        },
+        {
+          "jobrole": "Healthcare Representative",
+          "avg_monthlyincome": 7528.763358778626
+        },
+        {
+          "jobrole": "Manufacturing Director",
+          "avg_monthlyincome": 7295.137931034483
+        },
+        {
+          "jobrole": "Sales Executive",
+          "avg_monthlyincome": 6924.2791411042945
+        },
+        {
+          "jobrole": "Human Resources",
+          "avg_monthlyincome": 4235.75
+        },
+        {
+          "jobrole": "Research Scientist",
+          "avg_monthlyincome": 3239.972602739726
+        },
+        {
+          "jobrole": "Laboratory Technician",
+          "avg_monthlyincome": 3237.169884169884
+        },
+        {
+          "jobrole": "Sales Representative",
+          "avg_monthlyincome": 2626.0
+        }
+      ]
+    },
+    {
+      "id": "hr-income-by-level",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average monthly income by job level",
+      "expected_rows": [
+        {
+          "joblevel": "Executive Level",
+          "avg_monthlyincome": 19191.82608695652
+        },
+        {
+          "joblevel": "Senior Level",
+          "avg_monthlyincome": 15503.783018867925
+        },
+        {
+          "joblevel": "Mid Level",
+          "avg_monthlyincome": 9817.252293577982
+        },
+        {
+          "joblevel": "Junior Level",
+          "avg_monthlyincome": 5502.277153558052
+        },
+        {
+          "joblevel": "Entry Level",
+          "avg_monthlyincome": 2786.915285451197
+        }
+      ]
+    },
+    {
+      "id": "hr-income-by-education-field",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average monthly income by education field",
+      "expected_rows": [
+        {
+          "educationfield": "Marketing",
+          "avg_monthlyincome": 7348.584905660377
+        },
+        {
+          "educationfield": "Human Resources",
+          "avg_monthlyincome": 7241.148148148148
+        },
+        {
+          "educationfield": "Medical",
+          "avg_monthlyincome": 6510.036637931034
+        },
+        {
+          "educationfield": "Life Sciences",
+          "avg_monthlyincome": 6463.288778877888
+        },
+        {
+          "educationfield": "Other",
+          "avg_monthlyincome": 6071.548780487805
+        },
+        {
+          "educationfield": "Technical Degree",
+          "avg_monthlyincome": 5758.30303030303
+        }
+      ]
+    },
+    {
+      "id": "hr-tenure-by-role",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average years at company by job role",
+      "expected_rows": [
+        {
+          "jobrole": "Manager",
+          "avg_yearsatcompany": 14.431372549019608
+        },
+        {
+          "jobrole": "Research Director",
+          "avg_yearsatcompany": 10.9375
+        },
+        {
+          "jobrole": "Healthcare Representative",
+          "avg_yearsatcompany": 8.374045801526718
+        },
+        {
+          "jobrole": "Manufacturing Director",
+          "avg_yearsatcompany": 7.6
+        },
+        {
+          "jobrole": "Sales Executive",
+          "avg_yearsatcompany": 7.4969325153374236
+        },
+        {
+          "jobrole": "Human Resources",
+          "avg_yearsatcompany": 5.326923076923077
+        },
+        {
+          "jobrole": "Research Scientist",
+          "avg_yearsatcompany": 5.113013698630137
+        },
+        {
+          "jobrole": "Laboratory Technician",
+          "avg_yearsatcompany": 5.019305019305019
+        },
+        {
+          "jobrole": "Sales Representative",
+          "avg_yearsatcompany": 2.9156626506024095
+        }
+      ]
+    },
+    {
+      "id": "hr-income-by-overtime",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average monthly income by overtime status",
+      "expected_rows": [
+        {
+          "overtime": "Yes",
+          "avg_monthlyincome": 6548.548076923077
+        },
+        {
+          "overtime": "No",
+          "avg_monthlyincome": 6484.926944971537
+        }
+      ]
+    },
+    {
+      "id": "hr-age-by-job-level",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average age by job level",
+      "expected_rows": [
+        {
+          "joblevel": "Executive Level",
+          "avg_age": 47.7536231884058
+        },
+        {
+          "joblevel": "Senior Level",
+          "avg_age": 47.5377358490566
+        },
+        {
+          "joblevel": "Mid Level",
+          "avg_age": 40.08715596330275
+        },
+        {
+          "joblevel": "Junior Level",
+          "avg_age": 36.59925093632959
+        },
+        {
+          "joblevel": "Entry Level",
+          "avg_age": 32.52486187845304
+        }
+      ]
+    },
+    {
+      "id": "hr-distance-by-department",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average distance from home by department",
+      "expected_rows": [
+        {
+          "department": "Sales",
+          "avg_distancefromhome": 9.365470852017937
+        },
+        {
+          "department": "Research & Development",
+          "avg_distancefromhome": 9.144640998959417
+        },
+        {
+          "department": "Human Resources",
+          "avg_distancefromhome": 8.698412698412698
+        }
+      ]
+    },
+    {
+      "id": "hr-max-tenure-by-department",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show maximum years at company by department",
+      "expected_rows": [
+        {
+          "department": "Research & Development",
+          "max_yearsatcompany": 40
+        },
+        {
+          "department": "Sales",
+          "max_yearsatcompany": 37
+        },
+        {
+          "department": "Human Resources",
+          "max_yearsatcompany": 33
+        }
+      ]
+    },
+    {
+      "id": "hr-min-income-by-level",
+      "group": "hr-aggregation",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show minimum monthly income by job level",
+      "expected_rows": [
+        {
+          "joblevel": "Executive Level",
+          "min_monthlyincome": 18041
+        },
+        {
+          "joblevel": "Senior Level",
+          "min_monthlyincome": 11103
+        },
+        {
+          "joblevel": "Mid Level",
+          "min_monthlyincome": 5210
+        },
+        {
+          "joblevel": "Junior Level",
+          "min_monthlyincome": 2042
+        },
+        {
+          "joblevel": "Entry Level",
+          "min_monthlyincome": 1009
+        }
+      ]
+    },
+    {
+      "id": "hr-sales-department-count",
+      "group": "hr-categorical-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "How many employees are in the Sales department?",
+      "expected_rows": [
+        {
+          "total_count": 446
+        }
+      ]
+    },
+    {
+      "id": "hr-null-income-count",
+      "group": "hr-null-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where MonthlyIncome is null",
+      "expected_rows": [
+        {
+          "total_count": 0
+        }
+      ]
+    },
+    {
+      "id": "hr-attrition-yes-count",
+      "group": "hr-categorical-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where Attrition = 'Yes'",
+      "expected_rows": [
+        {
+          "total_count": 237
+        }
+      ]
+    },
+    {
+      "id": "hr-age-30-40-count",
+      "group": "hr-numeric-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where Age is between 30 and 40",
+      "expected_rows": [
+        {
+          "total_count": 679
+        }
+      ],
+      "expected_sql_contains": [
+        "30",
+        "40"
+      ]
+    },
+    {
+      "id": "hr-income-over-5000-count",
+      "group": "hr-numeric-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where MonthlyIncome > 5000",
+      "expected_rows": [
+        {
+          "total_count": 721
+        }
+      ],
+      "expected_sql_contains": [
+        "5000"
+      ]
+    },
+    {
+      "id": "hr-overtime-yes-filter",
+      "group": "hr-combined-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where OverTime = 'Yes'",
+      "expected_rows": [
+        {
+          "total_count": 416
+        }
+      ]
+    },
+    {
+      "id": "hr-sales-attrition-no",
+      "group": "hr-combined-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where Department = 'Sales' and Attrition = 'No'",
+      "expected_rows": [
+        {
+          "total_count": 354
+        }
+      ]
+    },
+    {
+      "id": "hr-overtime-income-by-department",
+      "group": "hr-combined-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show average monthly income by department where OverTime = 'Yes'",
+      "expected_rows": [
+        {
+          "department": "Human Resources",
+          "avg_monthlyincome": 7281.235294117647
+        },
+        {
+          "department": "Sales",
+          "avg_monthlyincome": 6992.8515625
+        },
+        {
+          "department": "Research & Development",
+          "avg_monthlyincome": 6292.730627306273
+        }
+      ]
+    },
+    {
+      "id": "hr-human-resources-count",
+      "group": "hr-categorical-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees where Department = 'Human Resources'",
+      "expected_rows": [
+        {
+          "total_count": 63
+        }
+      ]
+    },
+    {
+      "id": "retail-average-sales-region",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average sales by region",
+      "expected_rows": [
+        {
+          "region": "South",
+          "avg_sales": 241.80364506172842
+        },
+        {
+          "region": "East",
+          "avg_sales": 238.3361095505618
+        },
+        {
+          "region": "West",
+          "avg_sales": 226.49323275054635
+        },
+        {
+          "region": "Central",
+          "avg_sales": 215.77266069737408
+        }
+      ]
+    },
+    {
+      "id": "retail-max-profit-category",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show maximum profit by category",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "max_profit": 8399.976
+        },
+        {
+          "category": "Office Supplies",
+          "max_profit": 4946.37
+        },
+        {
+          "category": "Furniture",
+          "max_profit": 1013.127
+        }
+      ]
+    },
+    {
+      "id": "retail-average-quantity-category",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average quantity by category",
+      "expected_rows": [
+        {
+          "category": "Office Supplies",
+          "avg_quantity": 3.80119482243611
+        },
+        {
+          "category": "Furniture",
+          "avg_quantity": 3.785007072135785
+        },
+        {
+          "category": "Technology",
+          "avg_quantity": 3.756903086085544
+        }
+      ]
+    },
+    {
+      "id": "retail-discount-subcategory",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total discount by sub-category",
+      "expected_rows": [
+        {
+          "sub-category": "Binders",
+          "sum_discount": 567.0
+        },
+        {
+          "sub-category": "Phones",
+          "sum_discount": 137.4
+        },
+        {
+          "sub-category": "Furnishings",
+          "sum_discount": 132.4
+        },
+        {
+          "sub-category": "Chairs",
+          "sum_discount": 105.0
+        },
+        {
+          "sub-category": "Paper",
+          "sum_discount": 102.60000000000001
+        },
+        {
+          "sub-category": "Tables",
+          "sum_discount": 83.35000000000001
+        },
+        {
+          "sub-category": "Appliances",
+          "sum_discount": 77.60000000000001
+        },
+        {
+          "sub-category": "Storage",
+          "sum_discount": 63.2
+        },
+        {
+          "sub-category": "Accessories",
+          "sum_discount": 60.800000000000004
+        },
+        {
+          "sub-category": "Art",
+          "sum_discount": 59.6
+        }
+      ]
+    },
+    {
+      "id": "retail-sales-region-segment",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show sales by region and segment",
+      "expected_rows": [
+        {
+          "region": "West",
+          "segment": "Consumer",
+          "sum_sales": 362880.773
+        },
+        {
+          "region": "East",
+          "segment": "Consumer",
+          "sum_sales": 350908.167
+        },
+        {
+          "region": "Central",
+          "segment": "Consumer",
+          "sum_sales": 252031.434
+        },
+        {
+          "region": "West",
+          "segment": "Corporate",
+          "sum_sales": 225855.2745
+        },
+        {
+          "region": "East",
+          "segment": "Corporate",
+          "sum_sales": 200409.347
+        },
+        {
+          "region": "South",
+          "segment": "Consumer",
+          "sum_sales": 195580.971
+        },
+        {
+          "region": "Central",
+          "segment": "Corporate",
+          "sum_sales": 157995.8128
+        },
+        {
+          "region": "West",
+          "segment": "Home Office",
+          "sum_sales": 136721.777
+        },
+        {
+          "region": "East",
+          "segment": "Home Office",
+          "sum_sales": 127463.726
+        },
+        {
+          "region": "South",
+          "segment": "Corporate",
+          "sum_sales": 121885.9325
+        }
+      ]
+    },
+    {
+      "id": "retail-discount-category-shipmode",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average discount by category and ship mode",
+      "expected_rows": [
+        {
+          "category": "Furniture",
+          "ship mode": "Same Day",
+          "avg_discount": 0.18613445378151258
+        },
+        {
+          "category": "Furniture",
+          "ship mode": "First Class",
+          "avg_discount": 0.18003058103975533
+        },
+        {
+          "category": "Furniture",
+          "ship mode": "Second Class",
+          "avg_discount": 0.1724824355971897
+        },
+        {
+          "category": "Furniture",
+          "ship mode": "Standard Class",
+          "avg_discount": 0.17165064102564104
+        },
+        {
+          "category": "Office Supplies",
+          "ship mode": "First Class",
+          "avg_discount": 0.16923076923076924
+        },
+        {
+          "category": "Office Supplies",
+          "ship mode": "Standard Class",
+          "avg_discount": 0.16443100604727873
+        },
+        {
+          "category": "Office Supplies",
+          "ship mode": "Same Day",
+          "avg_discount": 0.14355828220858896
+        },
+        {
+          "category": "Technology",
+          "ship mode": "Same Day",
+          "avg_discount": 0.14081632653061224
+        },
+        {
+          "category": "Technology",
+          "ship mode": "First Class",
+          "avg_discount": 0.13388704318936878
+        },
+        {
+          "category": "Technology",
+          "ship mode": "Standard Class",
+          "avg_discount": 0.13179297597042514
+        }
+      ]
+    },
+    {
+      "id": "retail-top-states-sales",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Top 3 states by sales",
+      "expected_rows": [
+        {
+          "state": "California",
+          "sum_sales": 457687.6315
+        },
+        {
+          "state": "New York",
+          "sum_sales": 310876.271
+        },
+        {
+          "state": "Texas",
+          "sum_sales": 170188.0458
+        }
+      ]
+    },
+    {
+      "id": "retail-top-categories-profit",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Top 5 categories by profit",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "sum_profit": 145454.9481
+        },
+        {
+          "category": "Office Supplies",
+          "sum_profit": 122490.8008
+        },
+        {
+          "category": "Furniture",
+          "sum_profit": 18451.2728
+        }
+      ]
+    },
+    {
+      "id": "retail-sales-by-ship-mode",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total sales by ship mode",
+      "expected_rows": [
+        {
+          "ship mode": "Standard Class",
+          "sum_sales": 1358215.743
+        },
+        {
+          "ship mode": "Second Class",
+          "sum_sales": 459193.5694
+        },
+        {
+          "ship mode": "First Class",
+          "sum_sales": 351428.4229
+        },
+        {
+          "ship mode": "Same Day",
+          "sum_sales": 128363.125
+        }
+      ]
+    },
+    {
+      "id": "retail-profit-by-segment",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total profit by segment",
+      "expected_rows": [
+        {
+          "segment": "Consumer",
+          "sum_profit": 134119.2092
+        },
+        {
+          "segment": "Corporate",
+          "sum_profit": 91979.134
+        },
+        {
+          "segment": "Home Office",
+          "sum_profit": 60298.6785
+        }
+      ]
+    },
+    {
+      "id": "retail-east-profit-by-segment",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average profit by segment where Region = 'East'",
+      "expected_rows": [
+        {
+          "segment": "Home Office",
+          "avg_profit": 53.20561115537849
+        },
+        {
+          "segment": "Consumer",
+          "avg_profit": 28.04015268890402
+        },
+        {
+          "segment": "Corporate",
+          "avg_profit": 26.935665792474346
+        }
+      ]
+    },
+    {
+      "id": "retail-sales-category-shipmode",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total sales by category and ship mode",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "ship mode": "Standard Class",
+          "sum_sales": 494443.03500000003
+        },
+        {
+          "category": "Furniture",
+          "ship mode": "Standard Class",
+          "sum_sales": 435831.469
+        },
+        {
+          "category": "Office Supplies",
+          "ship mode": "Standard Class",
+          "sum_sales": 427941.239
+        },
+        {
+          "category": "Office Supplies",
+          "ship mode": "Second Class",
+          "sum_sales": 160683.003
+        },
+        {
+          "category": "Furniture",
+          "ship mode": "Second Class",
+          "sum_sales": 156289.0244
+        },
+        {
+          "category": "Technology",
+          "ship mode": "Second Class",
+          "sum_sales": 142221.542
+        },
+        {
+          "category": "Technology",
+          "ship mode": "First Class",
+          "sum_sales": 139365.59100000001
+        },
+        {
+          "category": "Furniture",
+          "ship mode": "First Class",
+          "sum_sales": 110730.5229
+        },
+        {
+          "category": "Office Supplies",
+          "ship mode": "First Class",
+          "sum_sales": 101332.309
+        },
+        {
+          "category": "Technology",
+          "ship mode": "Same Day",
+          "sum_sales": 60123.865
+        }
+      ]
+    },
+    {
+      "id": "retail-average-profit-subcategory",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average profit by sub-category",
+      "expected_rows": [
+        {
+          "sub-category": "Copiers",
+          "avg_profit": 817.9091897058823
+        },
+        {
+          "sub-category": "Accessories",
+          "avg_profit": 54.111788
+        },
+        {
+          "sub-category": "Phones",
+          "avg_profit": 50.073937682789655
+        },
+        {
+          "sub-category": "Chairs",
+          "avg_profit": 43.09589351701783
+        },
+        {
+          "sub-category": "Appliances",
+          "avg_profit": 38.922758369098716
+        },
+        {
+          "sub-category": "Machines",
+          "avg_profit": 29.432668695652172
+        },
+        {
+          "sub-category": "Envelopes",
+          "avg_profit": 27.41801850393701
+        },
+        {
+          "sub-category": "Storage",
+          "avg_profit": 25.152277068557922
+        },
+        {
+          "sub-category": "Paper",
+          "avg_profit": 24.8566199270073
+        },
+        {
+          "sub-category": "Binders",
+          "avg_profit": 19.843574064346683
+        }
+      ]
+    },
+    {
+      "id": "retail-west-sales-category",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show sales by category where Region = 'West'",
+      "expected_rows": [
+        {
+          "category": "Furniture",
+          "sum_sales": 252612.7435
+        },
+        {
+          "category": "Technology",
+          "sum_sales": 251991.832
+        },
+        {
+          "category": "Office Supplies",
+          "sum_sales": 220853.249
+        }
+      ]
+    },
+    {
+      "id": "retail-top-state-profit",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Top 5 states by profit",
+      "expected_rows": [
+        {
+          "state": "California",
+          "sum_profit": 76381.38709999999
+        },
+        {
+          "state": "New York",
+          "sum_profit": 74038.5486
+        },
+        {
+          "state": "Washington",
+          "sum_profit": 33402.6517
+        },
+        {
+          "state": "Michigan",
+          "sum_profit": 24463.1876
+        },
+        {
+          "state": "Virginia",
+          "sum_profit": 18597.9504
+        }
+      ]
+    },
+    {
+      "id": "retail-furniture-average-profit",
+      "group": "retail-category-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average profit by category for Furniture",
+      "expected_rows": [
+        {
+          "category": "Furniture",
+          "avg_profit": 8.699327109853842
+        }
+      ]
+    },
+    {
+      "id": "retail-null-discount-count",
+      "group": "retail-null-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where Discount is null",
+      "expected_rows": [
+        {
+          "total_count": 0
+        }
+      ]
+    },
+    {
+      "id": "retail-furniture-west-count",
+      "group": "retail-combined-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where Category = 'Furniture' and Region = 'West'",
+      "expected_rows": [
+        {
+          "total_count": 707
+        }
+      ]
+    },
+    {
+      "id": "retail-quantity-at-least-three",
+      "group": "retail-numeric-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where Quantity is at least 3",
+      "expected_rows": [
+        {
+          "total_count": 6693
+        }
+      ],
+      "expected_sql_contains": [
+        "3"
+      ]
+    },
+    {
+      "id": "retail-sales-over-1000-count",
+      "group": "retail-numeric-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where Sales >= 1000",
+      "expected_rows": [
+        {
+          "total_count": 468
+        }
+      ],
+      "expected_sql_contains": [
+        "1000"
+      ]
+    },
+    {
+      "id": "retail-sales-range-count",
+      "group": "retail-numeric-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where Sales is between 100 and 500",
+      "expected_rows": [
+        {
+          "total_count": 2606
+        }
+      ],
+      "expected_sql_contains": [
+        "100",
+        "500"
+      ]
+    },
+    {
+      "id": "retail-date-range-2017-count",
+      "group": "retail-date-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where Order Date is between '01/01/2017' and '12/31/2017'",
+      "expected_rows": [
+        {
+          "total_count": 3312
+        }
+      ],
+      "expected_sql_contains": [
+        "01/01/2017",
+        "12/31/2017"
+      ]
+    },
+    {
+      "id": "retail-date-range-sales-by-region",
+      "group": "retail-date-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total sales by region where Order Date is between '01/01/2017' and '12/31/2017'",
+      "expected_rows": [
+        {
+          "region": "West",
+          "sum_sales": 250128.3655
+        },
+        {
+          "region": "East",
+          "sum_sales": 213082.904
+        },
+        {
+          "region": "Central",
+          "sum_sales": 147098.1282
+        },
+        {
+          "region": "South",
+          "sum_sales": 122905.8575
+        }
+      ]
+    },
+    {
+      "id": "healthcare-count-by-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 2",
+          "total_count": 3587
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "total_count": 751
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "total_count": 662
+        }
+      ]
+    },
+    {
+      "id": "healthcare-average-deposit-hospital-type",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average admission deposit by hospital type",
+      "expected_rows": [
+        {
+          "hospital_type_code": "Hospital Type F",
+          "avg_admission_deposit": 4982.378205128205
+        },
+        {
+          "hospital_type_code": "Hospital Type D",
+          "avg_admission_deposit": 4832.2749244712995
+        },
+        {
+          "hospital_type_code": "Hospital Type G",
+          "avg_admission_deposit": 4812.9375
+        },
+        {
+          "hospital_type_code": "Hospital Type C",
+          "avg_admission_deposit": 4766.060333761232
+        },
+        {
+          "hospital_type_code": "Hospital Type B",
+          "avg_admission_deposit": 4692.4857142857145
+        },
+        {
+          "hospital_type_code": "Hospital Type A",
+          "avg_admission_deposit": 4513.232980332829
+        },
+        {
+          "hospital_type_code": "Hospital Type E",
+          "avg_admission_deposit": 4342.929032258065
+        }
+      ]
+    },
+    {
+      "id": "healthcare-total-deposit-region",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show total admission deposit by hospital region code",
+      "expected_rows": [
+        {
+          "hospital_region_code": 1,
+          "sum_admission_deposit": 9678784
+        },
+        {
+          "hospital_region_code": 0,
+          "sum_admission_deposit": 8925843
+        },
+        {
+          "hospital_region_code": 2,
+          "sum_admission_deposit": 4500171
+        }
+      ]
+    },
+    {
+      "id": "healthcare-age-by-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average patient age by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_age": 47.69773635153129
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_age": 44.11987733482018
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_age": 42.08006042296073
+        }
+      ]
+    },
+    {
+      "id": "healthcare-max-age-hospital-type",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show maximum patient age by hospital type",
+      "expected_rows": [
+        {
+          "hospital_type_code": "Hospital Type B",
+          "max_age": 91
+        },
+        {
+          "hospital_type_code": "Hospital Type C",
+          "max_age": 91
+        },
+        {
+          "hospital_type_code": "Hospital Type A",
+          "max_age": 91
+        },
+        {
+          "hospital_type_code": "Hospital Type D",
+          "max_age": 91
+        },
+        {
+          "hospital_type_code": "Hospital Type E",
+          "max_age": 91
+        },
+        {
+          "hospital_type_code": "Hospital Type G",
+          "max_age": 81
+        },
+        {
+          "hospital_type_code": "Hospital Type F",
+          "max_age": 81
+        }
+      ]
+    },
+    {
+      "id": "healthcare-visitors-admission-type",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average visitors by type of admission",
+      "expected_rows": [
+        {
+          "type_of_admission": 0.0,
+          "avg_visitors_with_patient": 3.572347266881029
+        },
+        {
+          "type_of_admission": "Emergency",
+          "avg_visitors_with_patient": 3.4723971841422747
+        },
+        {
+          "type_of_admission": "Trauma",
+          "avg_visitors_with_patient": 3.1954022988505746
+        }
+      ]
+    },
+    {
+      "id": "healthcare-stay-admission-type",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average stay by type of admission",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "avg_stay": 34.31196739533161
+        },
+        {
+          "type_of_admission": 0.0,
+          "avg_stay": 32.78778135048231
+        },
+        {
+          "type_of_admission": "Trauma",
+          "avg_stay": 28.885057471264368
+        }
+      ]
+    },
+    {
+      "id": "healthcare-min-deposit-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show minimum admission deposit by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 2",
+          "min_admission_deposit": 2468
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "min_admission_deposit": 2432
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "min_admission_deposit": 2238
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-admission-hospital",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average admission deposit by type of admission and hospital type",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "hospital_type_code": "Hospital Type F",
+          "avg_admission_deposit": 5246.775862068966
+        },
+        {
+          "type_of_admission": "Trauma",
+          "hospital_type_code": "Hospital Type F",
+          "avg_admission_deposit": 5162.411764705882
+        },
+        {
+          "type_of_admission": "Emergency",
+          "hospital_type_code": "Hospital Type D",
+          "avg_admission_deposit": 4986.651315789473
+        },
+        {
+          "type_of_admission": 0.0,
+          "hospital_type_code": "Hospital Type G",
+          "avg_admission_deposit": 4851.030303030303
+        },
+        {
+          "type_of_admission": "Emergency",
+          "hospital_type_code": "Hospital Type C",
+          "avg_admission_deposit": 4839.942
+        },
+        {
+          "type_of_admission": "Emergency",
+          "hospital_type_code": "Hospital Type G",
+          "avg_admission_deposit": 4797.867924528302
+        },
+        {
+          "type_of_admission": "Emergency",
+          "hospital_type_code": "Hospital Type B",
+          "avg_admission_deposit": 4778.904628330995
+        },
+        {
+          "type_of_admission": "Trauma",
+          "hospital_type_code": "Hospital Type G",
+          "avg_admission_deposit": 4767.1
+        },
+        {
+          "type_of_admission": 0.0,
+          "hospital_type_code": "Hospital Type F",
+          "avg_admission_deposit": 4755.271604938272
+        },
+        {
+          "type_of_admission": "Trauma",
+          "hospital_type_code": "Hospital Type C",
+          "avg_admission_deposit": 4737.708333333333
+        }
+      ]
+    },
+    {
+      "id": "healthcare-age-admission-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average age by type of admission and severity of illness",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 0",
+          "avg_age": 48.239024390243905
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 0",
+          "avg_age": 47.377162629757784
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 0",
+          "avg_age": 45.21153846153846
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "avg_age": 44.450205338809035
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 2",
+          "avg_age": 44.176560121765604
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 1",
+          "avg_age": 42.76539589442815
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 2",
+          "avg_age": 41.91076923076923
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 1",
+          "avg_age": 41.79847908745247
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 1",
+          "avg_age": 39.327586206896555
+        }
+      ]
+    },
+    {
+      "id": "healthcare-count-hospital-region",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions by hospital region code",
+      "expected_rows": [
+        {
+          "hospital_region_code": 1,
+          "total_count": 2051
+        },
+        {
+          "hospital_region_code": 0,
+          "total_count": 2010
+        },
+        {
+          "hospital_region_code": 2,
+          "total_count": 939
+        }
+      ]
+    },
+    {
+      "id": "healthcare-count-by-department",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions by department",
+      "expected_rows": [
+        {
+          "department": 2,
+          "total_count": 3629
+        },
+        {
+          "department": 1,
+          "total_count": 778
+        },
+        {
+          "department": 3,
+          "total_count": 480
+        },
+        {
+          "department": 0,
+          "total_count": 95
+        },
+        {
+          "department": 4,
+          "total_count": 18
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-by-ward",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average admission deposit by ward type",
+      "expected_rows": [
+        {
+          "ward_type": 3.0,
+          "avg_admission_deposit": 4716.4661705006765
+        },
+        {
+          "ward_type": "Ward Type 2",
+          "avg_admission_deposit": 4639.0175967823025
+        },
+        {
+          "ward_type": 4.0,
+          "avg_admission_deposit": 4595.821428571428
+        },
+        {
+          "ward_type": "Ward Type 0",
+          "avg_admission_deposit": 4524.883333333333
+        },
+        {
+          "ward_type": "Ward Type 1",
+          "avg_admission_deposit": 4501.939350180505
+        }
+      ]
+    },
+    {
+      "id": "healthcare-emergency-age-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average patient age by severity of illness for emergency admissions",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_age": 48.239024390243905
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_age": 44.450205338809035
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_age": 42.76539589442815
+        }
+      ]
+    },
+    {
+      "id": "healthcare-average-stay-hospital",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average stay by hospital type",
+      "expected_rows": [
+        {
+          "hospital_type_code": "Hospital Type F",
+          "avg_stay": 41.52564102564103
+        },
+        {
+          "hospital_type_code": "Hospital Type B",
+          "avg_stay": 38.54705882352941
+        },
+        {
+          "hospital_type_code": "Hospital Type E",
+          "avg_stay": 34.69892473118279
+        },
+        {
+          "hospital_type_code": "Hospital Type G",
+          "avg_stay": 32.65625
+        },
+        {
+          "hospital_type_code": "Hospital Type C",
+          "avg_stay": 32.36970474967907
+        },
+        {
+          "hospital_type_code": "Hospital Type A",
+          "avg_stay": 30.070095814422594
+        },
+        {
+          "hospital_type_code": "Hospital Type D",
+          "avg_stay": 29.882175226586103
+        }
+      ]
+    },
+    {
+      "id": "healthcare-max-visitors-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show maximum visitors by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "max_visitors_with_patient": 14
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "max_visitors_with_patient": 13
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "max_visitors_with_patient": 13
+        }
+      ]
+    },
+    {
+      "id": "healthcare-total-deposit-admission",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show total admission deposit by type of admission",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "sum_admission_deposit": 12737552
+        },
+        {
+          "type_of_admission": 0,
+          "sum_admission_deposit": 8359769
+        },
+        {
+          "type_of_admission": "Trauma",
+          "sum_admission_deposit": 2007477
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-over-6000",
+      "group": "healthcare-numeric-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions where Admission_Deposit > 6000",
+      "expected_rows": [
+        {
+          "total_count": 428
+        }
+      ],
+      "expected_sql_contains": [
+        "6000"
+      ]
+    },
+    {
+      "id": "healthcare-stay-30-plus",
+      "group": "healthcare-numeric-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions where Stay >= 30",
+      "expected_rows": [
+        {
+          "total_count": 2409
+        }
+      ],
+      "expected_sql_contains": [
+        "30"
+      ]
+    },
+    {
+      "id": "healthcare-age-range-count",
+      "group": "healthcare-numeric-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions where Age is between 30 and 40",
+      "expected_rows": [
+        {
+          "total_count": 630
+        }
+      ],
+      "expected_sql_contains": [
+        "30",
+        "40"
+      ]
+    },
+    {
+      "id": "healthcare-visitors-five-plus",
+      "group": "healthcare-numeric-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions where Visitors_with_Patient >= 5",
+      "expected_rows": [
+        {
+          "total_count": 1016
+        }
+      ],
+      "expected_sql_contains": [
+        "5"
+      ]
+    },
+    {
+      "id": "healthcare-null-deposit-count",
+      "group": "healthcare-null-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions where Admission_Deposit is null",
+      "expected_rows": [
+        {
+          "total_count": 0
+        }
+      ]
+    },
+    {
+      "id": "healthcare-emergency-average-deposit",
+      "group": "healthcare-encoded-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average admission deposit for emergency admissions",
+      "expected_rows": [
+        {
+          "avg_admission_deposit": 4719.359762875139
+        }
+      ]
+    }
+  ]
+}

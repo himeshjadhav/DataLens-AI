@@ -1,0 +1,317 @@
+{
+  "cases": [
+    {
+      "id": "hr-gender-and-attrition",
+      "group": "hr-multiple-dimensions",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Count employees by gender and attrition",
+      "expected_rows": [
+        {
+          "gender": "Male",
+          "attrition": "No",
+          "total_count": 732
+        },
+        {
+          "gender": "Female",
+          "attrition": "No",
+          "total_count": 501
+        },
+        {
+          "gender": "Male",
+          "attrition": "Yes",
+          "total_count": 150
+        },
+        {
+          "gender": "Female",
+          "attrition": "Yes",
+          "total_count": 87
+        }
+      ]
+    },
+    {
+      "id": "hr-sales-overtime",
+      "group": "hr-combined-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "How many Sales employees work overtime?",
+      "expected_rows": [
+        {
+          "total_count": 128
+        }
+      ]
+    },
+    {
+      "id": "retail-discount-by-ship-mode",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show average discount by ship mode",
+      "expected_rows": [
+        {
+          "ship mode": "First Class",
+          "avg_discount": 0.1646098829648895
+        },
+        {
+          "ship mode": "Standard Class",
+          "avg_discount": 0.1600234584450402
+        },
+        {
+          "ship mode": "Same Day",
+          "avg_discount": 0.15239410681399632
+        },
+        {
+          "ship mode": "Second Class",
+          "avg_discount": 0.13889460154241648
+        }
+      ]
+    },
+    {
+      "id": "retail-category-subcategory",
+      "group": "retail-multiple-dimensions",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show sales by category and sub-category",
+      "expected_rows": [
+        {
+          "category": "Technology",
+          "sub-category": "Phones",
+          "sum_sales": 330007.054
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Chairs",
+          "sum_sales": 328449.103
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Storage",
+          "sum_sales": 223843.608
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Tables",
+          "sum_sales": 206965.532
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Binders",
+          "sum_sales": 203412.733
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Machines",
+          "sum_sales": 189238.631
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Accessories",
+          "sum_sales": 167380.318
+        },
+        {
+          "category": "Technology",
+          "sub-category": "Copiers",
+          "sum_sales": 149528.03
+        },
+        {
+          "category": "Furniture",
+          "sub-category": "Bookcases",
+          "sum_sales": 114879.9963
+        },
+        {
+          "category": "Office Supplies",
+          "sub-category": "Appliances",
+          "sum_sales": 107532.16100000001
+        }
+      ]
+    },
+    {
+      "id": "retail-top-subcategories",
+      "group": "retail-top-n",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Top 5 sub-categories by total sales",
+      "expected_rows": [
+        {
+          "sub-category": "Phones",
+          "sum_sales": 330007.054
+        },
+        {
+          "sub-category": "Chairs",
+          "sum_sales": 328449.103
+        },
+        {
+          "sub-category": "Storage",
+          "sum_sales": 223843.608
+        },
+        {
+          "sub-category": "Tables",
+          "sum_sales": 206965.532
+        },
+        {
+          "sub-category": "Binders",
+          "sum_sales": 203412.733
+        }
+      ]
+    },
+    {
+      "id": "retail-furniture-sales",
+      "group": "retail-category-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "What are total sales for Furniture?",
+      "expected_rows": [
+        {
+          "sum_sales": 741999.7953
+        }
+      ]
+    },
+    {
+      "id": "retail-quantity-at-least-five",
+      "group": "retail-numeric-filter",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Count records where quantity is at least 5",
+      "expected_rows": [
+        {
+          "total_count": 3093
+        }
+      ],
+      "expected_sql_contains": [
+        "5"
+      ]
+    },
+    {
+      "id": "healthcare-average-deposit",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "What is the average admission deposit?",
+      "expected_rows": [
+        {
+          "avg_admission_deposit": 4620.9596
+        }
+      ]
+    },
+    {
+      "id": "healthcare-stay-by-severity",
+      "group": "healthcare-encoded-category",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average stay by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_stay": 36.54460719041278
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_stay": 32.94981879007527
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_stay": 31.297583081571
+        }
+      ]
+    },
+    {
+      "id": "healthcare-visitors-by-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average visitors by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_visitors_with_patient": 3.9680426098535286
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_visitors_with_patient": 3.4126010593810983
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_visitors_with_patient": 3.3338368580060425
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-by-region",
+      "group": "healthcare-aggregation",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show maximum admission deposit by hospital region code",
+      "expected_rows": [
+        {
+          "hospital_region_code": 2,
+          "max_admission_deposit": 8539
+        },
+        {
+          "hospital_region_code": 1,
+          "max_admission_deposit": 8453
+        },
+        {
+          "hospital_region_code": 0,
+          "max_admission_deposit": 8311
+        }
+      ]
+    },
+    {
+      "id": "healthcare-deposit-range",
+      "group": "healthcare-numeric-filter",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Count admissions with deposit between 5000 and 6000",
+      "expected_rows": [
+        {
+          "total_count": 1215
+        }
+      ],
+      "expected_sql_contains": [
+        "5000",
+        "6000"
+      ]
+    },
+    {
+      "id": "healthcare-admission-severity",
+      "group": "healthcare-multiple-dimensions",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "question": "Show average admission deposit by type of admission and severity of illness",
+      "expected_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": 4918.812316715543
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": 4768.0
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": 4746.858316221766
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": 4653.7307692307695
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": 4614.722433460076
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": 4581.350769230769
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": 4515.009132420091
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": 4422.821951219512
+        },
+        {
+          "type_of_admission": 0.0,
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": 4198.529411764706
+        }
+      ]
+    }
+  ]
+}

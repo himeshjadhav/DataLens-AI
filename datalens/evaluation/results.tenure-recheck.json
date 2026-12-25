@@ -1,0 +1,70 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 1,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 100.0,
+    "verified_cases": 1,
+    "chart_success_rate_pct": null,
+    "chart_cases": 0,
+    "average_response_time_ms": 12173.05,
+    "p95_response_time_ms": 12173.05,
+    "average_pipeline_time_ms": 10107,
+    "average_parser_time_ms": 10028,
+    "average_sql_generation_time_ms": 24,
+    "average_executor_time_ms": 21,
+    "likely_cached_responses": 0,
+    "uncached_stage_timing_samples": 1,
+    "dataset_coverage_pct": 100.0,
+    "datasets_tested": 1,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "hr-aggregation": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "hr-tenure-by-department",
+      "dataset_id": "benchmark_hr_tenure1",
+      "group": "hr-aggregation",
+      "question": "Show average years at company by department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 12173.05,
+      "pipeline_ms": 10107,
+      "likely_cache_hit": false,
+      "parser_ms": 10028,
+      "sql_gen_ms": 24,
+      "executor_ms": 21,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"department\",\n\n    AVG(\"yearsatcompany\") AS avg_yearsatcompany\n\nFROM ds_benchmark_hr_tenure1\n\n\n\nGROUP BY \"department\"\n\nORDER BY avg_yearsatcompany DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "department": "Sales",
+          "avg_yearsatcompany": "7.2847533632287"
+        },
+        {
+          "department": "Human Resources",
+          "avg_yearsatcompany": "7.238095238095238"
+        },
+        {
+          "department": "Research & Development",
+          "avg_yearsatcompany": "6.8647242455775235"
+        }
+      ],
+      "retried": false
+    }
+  ]
+}

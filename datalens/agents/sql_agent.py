@@ -34,6 +34,7 @@ Includes:
 
 
 
+import asyncio
 import json
 
 import re
@@ -496,16 +497,7 @@ class SQLGeneratorAgent:
         if not metric or metric == "*":
             return False
 
-        # The schema classifier can identify integer-coded categorical fields
-        # (for example a 0/1 Attrition column); their pandas dtype alone does
-        # not make them valid additive measures.
         schema = schema or {}
-        if any(
-            str(column).strip().lower() == str(metric).strip().lower()
-            for column in (schema.get("category_columns", []) or [])
-        ):
-            return False
-
         try:
             meta = store.get_meta(dataset_id)
             df = meta.get("df") if meta else None
@@ -521,9 +513,24 @@ class SQLGeneratorAgent:
                 )
 
                 if actual_column is not None:
-                    return pd.api.types.is_numeric_dtype(
-                        df[actual_column]
+                    if not pd.api.types.is_numeric_dtype(df[actual_column]):
+                        return False
+
+                    # Numeric-coded categories remain protected, but clear
+                    # measures can override a stale category classification.
+                    is_category = any(
+                        str(column).strip().lower() == str(actual_column).strip().lower()
+                        for column in (schema.get("category_columns", []) or [])
                     )
+                    metric_parts = set(re.findall(r"[a-z0-9]+", str(actual_column).lower()))
+                    semantic_measure = bool(metric_parts & {
+                        "amount", "sales", "revenue", "profit", "income",
+                        "salary", "wage", "cost", "price", "quantity", "qty",
+                        "balance", "distance", "weight", "height", "duration",
+                        "hours", "age", "rate", "percent", "ratio", "score",
+                        "deposit", "stay", "visitor", "visitors",
+                    })
+                    return not is_category or semantic_measure
 
         except Exception as exc:
             logger.debug("Metric dtype inspection skipped: %s", exc)
@@ -1097,6 +1104,34 @@ class SQLGeneratorAgent:
 
         conditions = []
 
+        try:
+            dataset_meta = store.get_meta(dataset_id) or {}
+            dataset_df = dataset_meta.get("df")
+        except Exception:
+            dataset_df = None
+
+        invalid_numeric_value = object()
+
+        def resolve_filter_value_checked(column_name, raw_value):
+            resolved = self._resolve_filter_value(
+                dataset_id,
+                column_name,
+                raw_value,
+            )
+            if (
+                dataset_df is not None
+                and column_name in dataset_df.columns
+                and pd.api.types.is_numeric_dtype(dataset_df[column_name])
+                and pd.isna(pd.to_numeric(resolved, errors="coerce"))
+            ):
+                logger.warning(
+                    "Ignoring non-numeric filter value %r for numeric column %s",
+                    raw_value,
+                    column_name,
+                )
+                return invalid_numeric_value
+            return resolved
+
 
 
         for item in filters:
@@ -1201,35 +1236,14 @@ class SQLGeneratorAgent:
 
 
 
-                    first = (
-
-                        self._resolve_filter_value(
-
-                            dataset_id,
-
-                            column,
-
-                            value[0]
-
-                        )
-
-                    )
+                    first = resolve_filter_value_checked(column, value[0])
 
 
 
-                    second = (
+                    second = resolve_filter_value_checked(column, value[1])
 
-                        self._resolve_filter_value(
-
-                            dataset_id,
-
-                            column,
-
-                            value[1]
-
-                        )
-
-                    )
+                    if first is invalid_numeric_value or second is invalid_numeric_value:
+                        continue
 
 
 
@@ -1296,20 +1310,14 @@ class SQLGeneratorAgent:
 
 
                     resolved_values = [
-
-                        self._resolve_filter_value(
-
-                            dataset_id,
-
-                            column,
-
-                            x
-
-                        )
-
+                        resolved
                         for x in values
-
+                        if (resolved := resolve_filter_value_checked(column, x))
+                        is not invalid_numeric_value
                     ]
+
+                    if not resolved_values:
+                        continue
 
 
 
@@ -1463,19 +1471,10 @@ class SQLGeneratorAgent:
 
 
 
-            resolved_value = (
+            resolved_value = resolve_filter_value_checked(column, value)
 
-                self._resolve_filter_value(
-
-                    dataset_id,
-
-                    column,
-
-                    value
-
-                )
-
-            )
+            if resolved_value is invalid_numeric_value:
+                continue
 
 
 
@@ -1840,6 +1839,100 @@ class SQLGeneratorAgent:
 
 
 
+        # Reconcile explicit dimensions against the question text. Semantic
+        # enrichment can omit dimensions even when the parser identified them;
+        # schema-backed matching keeps SQL grouping faithful to the request.
+        question_text_lower = str(question or "").casefold()
+        grouping_match = re.search(
+            r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b(.+)$",
+            question_text_lower,
+        )
+        grouping_text = grouping_match.group(1) if grouping_match else ""
+        subject_text = question_text_lower[:grouping_match.start()] if grouping_match else ""
+
+        def explicitly_mentions_dimension(column, text):
+            readable = re.sub(r"[_-]+", " ", str(column).strip().casefold())
+            words = readable.split()
+            if not words:
+                return False
+            variants = [words]
+            plural = list(words)
+            plural[-1] = plural[-1][:-1] + "ies" if plural[-1].endswith("y") else plural[-1] + "s"
+            variants.append(plural)
+            return any(
+                re.search(
+                    r"\b" + r"[\s_-]+".join(re.escape(word) for word in variant) + r"\b",
+                    text,
+                )
+                for variant in variants
+            )
+
+        schema_dimensions = list(schema.get("category_columns", []) or [])
+        try:
+            dataset_meta = store.get_meta(dataset_id) or {}
+            dataset_df = dataset_meta.get("df")
+            if dataset_df is not None:
+                schema_dimensions.extend(
+                    str(column)
+                    for column in dataset_df.columns
+                    if not pd.api.types.is_numeric_dtype(dataset_df[column])
+                )
+        except Exception as exc:
+            logger.debug("Question dimension inspection skipped: %s", exc)
+        schema_dimensions = list(dict.fromkeys(schema_dimensions))
+        if schema.get("date_column"):
+            schema_dimensions.append(schema["date_column"])
+        for column in schema_dimensions:
+            if explicitly_mentions_dimension(column, grouping_text) or (
+                parsed_intent.get("intent") in {"top_n", "bottom_n"}
+                and explicitly_mentions_dimension(column, subject_text)
+            ):
+                resolved = self._resolve_dimension(str(column), schema)
+                if resolved and resolved not in dimensions:
+                    dimensions.append(resolved)
+
+        if re.search(r"\bovertime\s+status\b", question_text_lower):
+            overtime_column = next(
+                (
+                    str(column) for column in schema_dimensions
+                    if re.sub(r"[^a-z0-9]+", "", str(column).casefold()) == "overtime"
+                ),
+                None,
+            )
+            if not overtime_column:
+                try:
+                    meta = store.get_meta(dataset_id) or {}
+                    df = meta.get("df")
+                    if df is not None:
+                        overtime_column = next(
+                            (
+                                str(column) for column in df.columns
+                                if re.sub(r"[^a-z0-9]+", "", str(column).casefold()) == "overtime"
+                            ),
+                            None,
+                        )
+                except Exception as exc:
+                    logger.debug("Overtime dimension inspection skipped: %s", exc)
+            if overtime_column and overtime_column not in dimensions:
+                dimensions.append(overtime_column)
+
+        if (
+            re.search(r"\bsub[\s_-]*categor(?:y|ies)\b", question_text_lower)
+            and not re.search(r"(?<![a-z0-9_-])categor(?:y|ies)\b", question_text_lower)
+        ):
+            dimensions = [
+                dimension for dimension in dimensions
+                if re.sub(r"[^a-z0-9]+", "", str(dimension).casefold()) != "category"
+            ]
+
+        metric = parsed_intent.get("metric")
+        if metric and str(parsed_intent.get("aggregation", "")).lower() in {"sum", "avg", "min", "max"}:
+            metric_key = re.sub(r"[^a-z0-9]+", "", str(metric).casefold())
+            dimensions = [
+                dimension for dimension in dimensions
+                if re.sub(r"[^a-z0-9]+", "", str(dimension).casefold()) != metric_key
+            ]
+
         parsed_intent[
 
             "dimensions"
@@ -1943,6 +2036,51 @@ class SQLGeneratorAgent:
                         )
                         break
 
+        # Recover explicit categorical values even when the question omits
+        # the column name (for example, "total sales for Furniture"). Limit
+        # this to low-cardinality text fields and clear filter prepositions
+        # so ordinary mentions such as "sales by region" do not become filters.
+        if department_df is not None:
+            def _normalize_filter_text(value):
+                return re.sub(r"[^a-z0-9]+", " ", str(value).casefold()).strip()
+
+            existing_filter_columns = {
+                str(item.get("column", "")).strip().casefold()
+                for item in filters
+                if isinstance(item, dict)
+            }
+            normalized_question = _normalize_filter_text(question_lower)
+            categorical_matches = []
+            for column in department_df.columns:
+                column = str(column)
+                if column.casefold() in existing_filter_columns:
+                    continue
+                series = department_df[column]
+                if pd.api.types.is_numeric_dtype(series) or series.nunique(dropna=True) > 50:
+                    continue
+                values = sorted(
+                    (value for value in series.dropna().unique() if len(_normalize_filter_text(value)) >= 4),
+                    key=lambda value: len(_normalize_filter_text(value)),
+                    reverse=True,
+                )
+                for value in values:
+                    normalized_value = _normalize_filter_text(value)
+                    if re.search(
+                        rf"\b(?:for|in|where|with|from)\s+{re.escape(normalized_value)}\b",
+                        normalized_question,
+                    ):
+                        categorical_matches.append((column, value))
+                        break
+
+            if len(categorical_matches) == 1:
+                column, value = categorical_matches[0]
+                filters.append({"column": column, "operator": "=", "value": value})
+                logger.info(
+                    "Recovered categorical filter from question: %s=%s",
+                    column,
+                    value,
+                )
+
         # Infer attrition filtering for employee-left questions.
         # Preserve existing filters, such as Department = 'Sales'.
         asks_who_left = (
@@ -1973,12 +2111,19 @@ class SQLGeneratorAgent:
         # Examples: "stayed versus left", "attrition distribution", or
         # "show a pie chart of employees who stayed and left".
         asks_attrition_comparison = (
-            any(
+            (
+                any(
                 term in question_lower
                 for term in (
                     "versus", " vs ", "compare", "comparison",
                     "distribution", "breakdown", "stayed", "stay",
                     "both", "pie chart", "donut chart",
+                )
+                )
+                or (
+                    "attrition" in question_lower
+                    and re.search(r"\b(?:count|number of|how many)\b", question_lower)
+                    and re.search(r"\b(?:by|across|per|for each|in each)\b.+\battrition\b", question_lower)
                 )
             )
             and any(
@@ -1988,6 +2133,18 @@ class SQLGeneratorAgent:
         )
 
         if asks_attrition_comparison:
+            grouping_match = re.search(
+                r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b(.+)$",
+                question_lower,
+            )
+            if grouping_match:
+                requested_grouping = grouping_match.group(1)
+                for column in schema.get("category_columns", []) or []:
+                    if explicitly_mentions_dimension(column, requested_grouping):
+                        resolved = self._resolve_dimension(str(column), schema)
+                        if resolved and resolved not in dimensions:
+                            dimensions.append(resolved)
+
             # Find the physical Attrition column from the semantic schema or data.
             attrition_column = None
             for key, value in schema.items():
@@ -2302,6 +2459,37 @@ LIMIT 1
             )
             return self.validator.validate(sql)
 
+        # Compile standard parsed intents directly. The parser already mapped
+        # the question to a metric, dimensions, aggregation, and filters, so a
+        # second model call to translate that structure into SQL is redundant.
+        # Unsupported intent types still use the LLM path below.
+        if intent_type in {
+            "aggregate",
+            "count",
+            "top_n",
+            "bottom_n",
+            "distribution",
+        }:
+            try:
+                sql = self._template_sql(
+                    parsed_intent,
+                    table_name,
+                    schema,
+                    dataset_id,
+                )
+                sql = self.validator.validate(sql)
+                logger.info(
+                    "SQL generated deterministically from parsed intent (%s)",
+                    intent_type,
+                )
+                return sql
+            except Exception as exc:
+                logger.warning(
+                    "Deterministic SQL compilation failed for %s; using LLM fallback: %s",
+                    intent_type,
+                    exc,
+                )
+
 
         # PROMPT
         # -------------------------------------------------
@@ -2438,10 +2626,10 @@ Return SQL only.
 
 
 
-            sql = generate_response(
-
-                prompt
-
+            sql = await asyncio.to_thread(
+                generate_response,
+                prompt,
+                768,
             )
 
 

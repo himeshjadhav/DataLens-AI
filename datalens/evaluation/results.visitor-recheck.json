@@ -1,0 +1,70 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 1,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 100.0,
+    "verified_cases": 1,
+    "chart_success_rate_pct": null,
+    "chart_cases": 0,
+    "average_response_time_ms": 38825.0,
+    "p95_response_time_ms": 38825.0,
+    "average_pipeline_time_ms": 36732,
+    "average_parser_time_ms": 36711,
+    "average_sql_generation_time_ms": 1,
+    "average_executor_time_ms": 4,
+    "likely_cached_responses": 0,
+    "uncached_stage_timing_samples": 1,
+    "dataset_coverage_pct": 100.0,
+    "datasets_tested": 1,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "healthcare-aggregation": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "healthcare-visitors-by-severity",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-aggregation",
+      "question": "Show average visitors by severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 38825.0,
+      "pipeline_ms": 36732,
+      "likely_cache_hit": false,
+      "parser_ms": 36711,
+      "sql_gen_ms": 1,
+      "executor_ms": 4,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"severity_of_illness\",\n\n    AVG(\"visitors_with_patient\") AS avg_visitors_with_patient\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"severity_of_illness\"\n\nORDER BY avg_visitors_with_patient DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_visitors_with_patient": "3.9680426098535286"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_visitors_with_patient": "3.4126010593810983"
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_visitors_with_patient": "3.3338368580060425"
+        }
+      ],
+      "retried": false
+    }
+  ]
+}

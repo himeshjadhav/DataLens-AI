@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "id": "hr-tenure-by-department",
+      "group": "hr-aggregation",
+      "dataset_id": "benchmark_hr_tenure1",
+      "question": "Show average years at company by department",
+      "expected_rows": [
+        {
+          "department": "Sales",
+          "avg_yearsatcompany": 7.2847533632287
+        },
+        {
+          "department": "Human Resources",
+          "avg_yearsatcompany": 7.238095238095238
+        },
+        {
+          "department": "Research & Development",
+          "avg_yearsatcompany": 6.8647242455775235
+        }
+      ]
+    }
+  ]
+}

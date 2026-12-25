@@ -1,0 +1,1398 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 32,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 87.5,
+    "verified_cases": 32,
+    "chart_success_rate_pct": 100.0,
+    "chart_cases": 3,
+    "average_response_time_ms": 31748.69,
+    "p95_response_time_ms": 40105.59,
+    "average_pipeline_time_ms": 30653.97,
+    "average_parser_time_ms": 30599.97,
+    "average_sql_generation_time_ms": 14.13,
+    "average_executor_time_ms": 12.42,
+    "likely_cached_responses": 1,
+    "uncached_stage_timing_samples": 31,
+    "dataset_coverage_pct": 33.33,
+    "datasets_tested": 3,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "healthcare-aggregation": {
+      "cases": 3,
+      "pass_rate_pct": 100.0
+    },
+    "healthcare-encoded-category": {
+      "cases": 4,
+      "pass_rate_pct": 100.0
+    },
+    "healthcare-encoded-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "healthcare-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "healthcare-numeric-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-aggregation": {
+      "cases": 3,
+      "pass_rate_pct": 100.0
+    },
+    "hr-attrition": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-binary-rate": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-categorical-count": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-combined-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-count": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "hr-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "hr-numeric-filter": {
+      "cases": 2,
+      "pass_rate_pct": 100.0
+    },
+    "hr-top-n": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-aggregation": {
+      "cases": 5,
+      "pass_rate_pct": 100.0
+    },
+    "retail-category-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-numeric-filter": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "retail-top-n": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "retail-trend": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "hr-count-by-department",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-count",
+      "question": "Show the number of employees in each department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 40105.59,
+      "pipeline_ms": 38030,
+      "likely_cache_hit": false,
+      "parser_ms": 37994,
+      "sql_gen_ms": 13,
+      "executor_ms": 11,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_hr_final\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "1470"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-income-range-count",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-numeric-filter",
+      "question": "How many employees have monthly income between 3000 and 8000?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 40486.04,
+      "pipeline_ms": 38409,
+      "likely_cache_hit": false,
+      "parser_ms": 38361,
+      "sql_gen_ms": 11,
+      "executor_ms": 16,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"monthlyincome\") AS total_count\n\nFROM ds_benchmark_hr_final\n\nWHERE \"monthlyincome\" >= 3000 AND \"monthlyincome\" <= 8000\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "694"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-attrition-profile",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-attrition",
+      "question": "Show attrition by department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30555.69,
+      "pipeline_ms": 28491,
+      "likely_cache_hit": false,
+      "parser_ms": 28431,
+      "sql_gen_ms": 10,
+      "executor_ms": 30,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n    \"department\",\n    COUNT(*) AS total_employees,\n    SUM(\n        CASE\n            WHEN LOWER(TRIM(CAST(\"attrition\" AS VARCHAR))) = 'yes'\n            THEN 1\n            ELSE 0\n        END\n    ) AS employees_left,\n    100.0 * SUM(\n        CASE\n            WHEN LOWER(TRIM(CAST(\"attrition\" AS VARCHAR))) = 'yes'\n            THEN 1\n            ELSE 0\n        END\n    )\n        / NULLIF(COUNT(*), 0) AS attrition_rate\nFROM ds_benchmark_hr_final\n\nGROUP BY \"department\"\nORDER BY attrition_rate DESC\nLIMIT 10",
+      "actual_rows": [
+        {
+          "department": "Sales",
+          "total_employees": "446",
+          "employees_left": "92.0",
+          "attrition_rate": "20.62780269058296"
+        },
+        {
+          "department": "Human Resources",
+          "total_employees": "63",
+          "employees_left": "12.0",
+          "attrition_rate": "19.047619047619047"
+        },
+        {
+          "department": "Research & Development",
+          "total_employees": "961",
+          "employees_left": "133.0",
+          "attrition_rate": "13.839750260145681"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-average-age-by-gender",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-aggregation",
+      "question": "Show average age by gender",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 33049.74,
+      "pipeline_ms": 31039,
+      "likely_cache_hit": false,
+      "parser_ms": 30974,
+      "sql_gen_ms": 17,
+      "executor_ms": 16,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"gender\",\n\n    AVG(\"age\") AS avg_age\n\nFROM ds_benchmark_hr_final\n\n\n\nGROUP BY \"gender\"\n\nORDER BY avg_age DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "gender": "Female",
+          "avg_age": "37.32993197278912"
+        },
+        {
+          "gender": "Male",
+          "avg_age": "36.6530612244898"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-income-by-department",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-aggregation",
+      "question": "Show total monthly income by department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 34421.61,
+      "pipeline_ms": 32370,
+      "likely_cache_hit": false,
+      "parser_ms": 32312,
+      "sql_gen_ms": 8,
+      "executor_ms": 18,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"department\",\n\n    SUM(\"monthlyincome\") AS sum_monthlyincome\n\nFROM ds_benchmark_hr_final\n\n\n\nGROUP BY \"department\"\n\nORDER BY sum_monthlyincome DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "department": "Research & Development",
+          "sum_monthlyincome": "6036284.0"
+        },
+        {
+          "department": "Sales",
+          "sum_monthlyincome": "3103791.0"
+        },
+        {
+          "department": "Human Resources",
+          "sum_monthlyincome": "419234.0"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-gender-and-attrition",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-multiple-dimensions",
+      "question": "Count employees by gender and attrition",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 33464.23,
+      "pipeline_ms": 31425,
+      "likely_cache_hit": false,
+      "parser_ms": 31371,
+      "sql_gen_ms": 16,
+      "executor_ms": 19,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"attrition\",\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_hr_final\n\n\n\nGROUP BY \"attrition\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "attrition": "No",
+          "total_count": "1233"
+        },
+        {
+          "attrition": "Yes",
+          "total_count": "237"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-age-over-50",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-numeric-filter",
+      "question": "How many employees are older than 50?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 35758.77,
+      "pipeline_ms": 33705,
+      "likely_cache_hit": false,
+      "parser_ms": 33647,
+      "sql_gen_ms": 13,
+      "executor_ms": 17,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"age\") AS total_count\n\nFROM ds_benchmark_hr_final\n\nWHERE \"age\" > 50\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "143"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-attrition-rate-by-gender",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-binary-rate",
+      "question": "What is the attrition rate by gender?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 32119.48,
+      "pipeline_ms": 30077,
+      "likely_cache_hit": false,
+      "parser_ms": 30030,
+      "sql_gen_ms": 11,
+      "executor_ms": 17,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n    \"gender\",\n    100.0 * SUM(\n        CASE\n            WHEN LOWER(TRIM(CAST(\"attrition\" AS VARCHAR))) = LOWER(TRIM(CAST('Yes' AS VARCHAR)))\n            THEN 1\n            ELSE 0\n        END\n    ) / NULLIF(COUNT(*), 0) AS attrition_rate\nFROM ds_benchmark_hr_final\n\nGROUP BY \"gender\"\nORDER BY attrition_rate DESC\nLIMIT 10",
+      "actual_rows": [
+        {
+          "gender": "Male",
+          "attrition_rate": "17.006802721088434"
+        },
+        {
+          "gender": "Female",
+          "attrition_rate": "14.795918367346939"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-tenure-by-department",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-aggregation",
+      "question": "Show average years at company by department",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31017.81,
+      "pipeline_ms": 28979,
+      "likely_cache_hit": false,
+      "parser_ms": 28916,
+      "sql_gen_ms": 13,
+      "executor_ms": 17,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"department\",\n\n    AVG(\"yearsatcompany\") AS avg_yearsatcompany\n\nFROM ds_benchmark_hr_final\n\n\n\nGROUP BY \"department\"\n\nORDER BY avg_yearsatcompany DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "department": "Sales",
+          "avg_yearsatcompany": "7.2847533632287"
+        },
+        {
+          "department": "Human Resources",
+          "avg_yearsatcompany": "7.238095238095238"
+        },
+        {
+          "department": "Research & Development",
+          "avg_yearsatcompany": "6.8647242455775235"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-overtime-count",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-categorical-count",
+      "question": "Count employees by overtime status",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31736.06,
+      "pipeline_ms": 29697,
+      "likely_cache_hit": false,
+      "parser_ms": 29654,
+      "sql_gen_ms": 11,
+      "executor_ms": 16,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"overtime\",\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_hr_final\n\n\n\nGROUP BY \"overtime\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "overtime": "No",
+          "total_count": "1054"
+        },
+        {
+          "overtime": "Yes",
+          "total_count": "416"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-sales-overtime",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-combined-filter",
+      "question": "How many Sales employees work overtime?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 34238.63,
+      "pipeline_ms": 32215,
+      "likely_cache_hit": false,
+      "parser_ms": 32171,
+      "sql_gen_ms": 13,
+      "executor_ms": 16,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"overtime\") AS total_count\n\nFROM ds_benchmark_hr_final\n\nWHERE \"overtime\" = 'Yes' AND \"department\" = 'Sales'\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "128"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-top-job-role-income",
+      "dataset_id": "benchmark_hr_final",
+      "group": "hr-top-n",
+      "question": "Top 3 job roles by average monthly income",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31931.16,
+      "pipeline_ms": 29887,
+      "likely_cache_hit": false,
+      "parser_ms": 29830,
+      "sql_gen_ms": 10,
+      "executor_ms": 16,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"jobrole\",\n\n    AVG(\"monthlyincome\") AS avg_monthlyincome\n\nFROM ds_benchmark_hr_final\n\n\n\nGROUP BY \"jobrole\"\n\nORDER BY avg_monthlyincome DESC\n\nLIMIT 3",
+      "actual_rows": [
+        {
+          "jobrole": "Manager",
+          "avg_monthlyincome": "17181.676470588234"
+        },
+        {
+          "jobrole": "Research Director",
+          "avg_monthlyincome": "16033.55"
+        },
+        {
+          "jobrole": "Healthcare Representative",
+          "avg_monthlyincome": "7528.763358778626"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-sales-by-region",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-aggregation",
+      "question": "Show total sales by region",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 32410.56,
+      "pipeline_ms": 30350,
+      "likely_cache_hit": false,
+      "parser_ms": 30259,
+      "sql_gen_ms": 34,
+      "executor_ms": 10,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"region\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"region\"\n\nORDER BY sum_sales DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "region": "West",
+          "sum_sales": "725457.8245000006"
+        },
+        {
+          "region": "East",
+          "sum_sales": "678781.2399999979"
+        },
+        {
+          "region": "Central",
+          "sum_sales": "501239.8908000005"
+        },
+        {
+          "region": "South",
+          "sum_sales": "391721.9050000003"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-monthly-sales-trend",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-trend",
+      "question": "Show monthly sales trend",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "row_count": true,
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": true,
+      "chart_ok": true,
+      "latency_ms": 31223.79,
+      "pipeline_ms": 29186,
+      "likely_cache_hit": false,
+      "parser_ms": 29040,
+      "sql_gen_ms": 40,
+      "executor_ms": 27,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n    DATE_TRUNC('month', COALESCE(\n        TRY_CAST(\"order_date\" AS TIMESTAMP),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d/%m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d/%-m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m-%d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m-%-d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d-%m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d-%-m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%Y%m%d')\n    )) AS trend_period,\n    SUM(\"sales\") AS sum_sales\nFROM ds_benchmark_retail_final\n\nGROUP BY DATE_TRUNC('month', COALESCE(\n        TRY_CAST(\"order_date\" AS TIMESTAMP),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d/%m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d/%-m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m-%d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m-%-d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d-%m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d-%-m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%Y%m%d')\n    ))\nORDER BY DATE_TRUNC('month', COALESCE(\n        TRY_CAST(\"order_date\" AS TIMESTAMP),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %I:%M:%S %p'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y %H:%M:%S'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d/%m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d/%-m/%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m-%d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m-%-d-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%d-%m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-d-%-m-%Y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%m/%d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%-m/%-d/%y'),\n        TRY_STRPTIME(CAST(\"order_date\" AS VARCHAR), '%Y%m%d')\n    )) ASC\nLIMIT 10",
+      "actual_rows": [
+        {
+          "trend_period": "2014-01-01 00:00:00",
+          "sum_sales": "14236.894999999997"
+        },
+        {
+          "trend_period": "2014-02-01 00:00:00",
+          "sum_sales": "4519.892"
+        },
+        {
+          "trend_period": "2014-03-01 00:00:00",
+          "sum_sales": "55691.00900000003"
+        },
+        {
+          "trend_period": "2014-04-01 00:00:00",
+          "sum_sales": "28295.344999999994"
+        },
+        {
+          "trend_period": "2014-05-01 00:00:00",
+          "sum_sales": "23648.287"
+        },
+        {
+          "trend_period": "2014-06-01 00:00:00",
+          "sum_sales": "34595.12760000003"
+        },
+        {
+          "trend_period": "2014-07-01 00:00:00",
+          "sum_sales": "33946.393"
+        },
+        {
+          "trend_period": "2014-08-01 00:00:00",
+          "sum_sales": "27909.46849999999"
+        },
+        {
+          "trend_period": "2014-09-01 00:00:00",
+          "sum_sales": "81777.35079999997"
+        },
+        {
+          "trend_period": "2014-10-01 00:00:00",
+          "sum_sales": "31453.39299999999"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-profit-by-category",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-aggregation",
+      "question": "Show total profit by category",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30810.91,
+      "pipeline_ms": 28776,
+      "likely_cache_hit": false,
+      "parser_ms": 28695,
+      "sql_gen_ms": 26,
+      "executor_ms": 11,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"category\",\n\n    SUM(\"profit\") AS sum_profit\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"category\"\n\nORDER BY sum_profit DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "category": "Technology",
+          "sum_profit": "145454.9480999999"
+        },
+        {
+          "category": "Office Supplies",
+          "sum_profit": "122490.80080000011"
+        },
+        {
+          "category": "Furniture",
+          "sum_profit": "18451.2728"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-discount-by-ship-mode",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-aggregation",
+      "question": "Show average discount by ship mode",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30670.61,
+      "pipeline_ms": 28620,
+      "likely_cache_hit": false,
+      "parser_ms": 28542,
+      "sql_gen_ms": 24,
+      "executor_ms": 13,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"ship_mode\",\n\n    AVG(\"discount\") AS avg_discount\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"ship_mode\"\n\nORDER BY avg_discount DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "ship_mode": "First Class",
+          "avg_discount": "0.16460988296488774"
+        },
+        {
+          "ship_mode": "Standard Class",
+          "avg_discount": "0.16002345844504628"
+        },
+        {
+          "ship_mode": "Same Day",
+          "avg_discount": "0.15239410681399693"
+        },
+        {
+          "ship_mode": "Second Class",
+          "avg_discount": "0.13889460154241506"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-quantity-by-segment",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-aggregation",
+      "question": "Show total quantity by segment",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30654.36,
+      "pipeline_ms": 28587,
+      "likely_cache_hit": false,
+      "parser_ms": 28504,
+      "sql_gen_ms": 28,
+      "executor_ms": 12,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"segment\",\n\n    SUM(\"quantity\") AS sum_quantity\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"segment\"\n\nORDER BY sum_quantity DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "segment": "Consumer",
+          "sum_quantity": "19521.0"
+        },
+        {
+          "segment": "Corporate",
+          "sum_quantity": "11608.0"
+        },
+        {
+          "segment": "Home Office",
+          "sum_quantity": "6744.0"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-category-subcategory",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-multiple-dimensions",
+      "question": "Show sales by category and sub-category",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 32435.46,
+      "pipeline_ms": 30396,
+      "likely_cache_hit": false,
+      "parser_ms": 30308,
+      "sql_gen_ms": 28,
+      "executor_ms": 15,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"category\", \"sub_category\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"category\", \"sub_category\"\n\nORDER BY sum_sales DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "category": "Technology",
+          "sub_category": "Phones",
+          "sum_sales": "330007.0540000001"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Chairs",
+          "sum_sales": "328449.10300000076"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Storage",
+          "sum_sales": "223843.60800000012"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Tables",
+          "sum_sales": "206965.5320000001"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Binders",
+          "sum_sales": "203412.7330000001"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Machines",
+          "sum_sales": "189238.63099999996"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Accessories",
+          "sum_sales": "167380.3180000001"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Copiers",
+          "sum_sales": "149528.02999999994"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Bookcases",
+          "sum_sales": "114879.99629999997"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Appliances",
+          "sum_sales": "107532.161"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-top-subcategories",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-top-n",
+      "question": "Top 5 sub-categories by total sales",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30416.17,
+      "pipeline_ms": 28356,
+      "likely_cache_hit": false,
+      "parser_ms": 28294,
+      "sql_gen_ms": 26,
+      "executor_ms": 13,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"category\",\n\n    COUNT(\"sub_category\") AS total_count\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"category\"\n\nORDER BY total_count DESC\n\nLIMIT 5",
+      "actual_rows": [
+        {
+          "category": "Office Supplies",
+          "total_count": "6026"
+        },
+        {
+          "category": "Furniture",
+          "total_count": "2121"
+        },
+        {
+          "category": "Technology",
+          "total_count": "1847"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-furniture-sales",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-category-filter",
+      "question": "What are total sales for Furniture?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 34734.13,
+      "pipeline_ms": 32664,
+      "likely_cache_hit": false,
+      "parser_ms": 32588,
+      "sql_gen_ms": 25,
+      "executor_ms": 10,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_benchmark_retail_final\n\nWHERE \"category\" = 'Furniture'\nLIMIT 100",
+      "actual_rows": [
+        {
+          "sum_sales": "741999.7952999998"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-quantity-at-least-five",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-numeric-filter",
+      "question": "Count records where quantity is at least 5",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false,
+        "sql": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30001.12,
+      "pipeline_ms": 27926,
+      "likely_cache_hit": false,
+      "parser_ms": 27874,
+      "sql_gen_ms": 26,
+      "executor_ms": 10,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(*) AS total_count\n\nFROM ds_benchmark_retail_final\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "9994"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-profit-by-region",
+      "dataset_id": "benchmark_retail_final",
+      "group": "retail-aggregation",
+      "question": "Show average profit by region",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30432.42,
+      "pipeline_ms": 28373,
+      "likely_cache_hit": false,
+      "parser_ms": 28282,
+      "sql_gen_ms": 26,
+      "executor_ms": 11,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"region\",\n\n    AVG(\"profit\") AS avg_profit\n\nFROM ds_benchmark_retail_final\n\n\n\nGROUP BY \"region\"\n\nORDER BY avg_profit DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "region": "West",
+          "avg_profit": "33.849031813924505"
+        },
+        {
+          "region": "East",
+          "avg_profit": "32.135807584269756"
+        },
+        {
+          "region": "South",
+          "avg_profit": "28.857673024691398"
+        },
+        {
+          "region": "Central",
+          "avg_profit": "17.09270878174773"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-average-deposit",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-aggregation",
+      "question": "What is the average admission deposit?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30432.05,
+      "pipeline_ms": 28376,
+      "likely_cache_hit": false,
+      "parser_ms": 28358,
+      "sql_gen_ms": 1,
+      "executor_ms": 3,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    AVG(\"admission_deposit\") AS avg_admission_deposit\n\nFROM ds_benchmark_healthcare_v3\nLIMIT 100",
+      "actual_rows": [
+        {
+          "avg_admission_deposit": "4620.9596"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-age-by-admission-type",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-encoded-category",
+      "question": "Show average patient age by type of admission",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31002.67,
+      "pipeline_ms": 28941,
+      "likely_cache_hit": false,
+      "parser_ms": 28920,
+      "sql_gen_ms": 1,
+      "executor_ms": 4,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"type_of_admission\",\n\n    AVG(\"age\") AS avg_age\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"type_of_admission\"\n\nORDER BY avg_age DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "avg_age": "44.81289366432012"
+        },
+        {
+          "type_of_admission": "0",
+          "avg_age": "44.337084673097536"
+        },
+        {
+          "type_of_admission": "Trauma",
+          "avg_age": "41.96091954022989"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-count-by-admission-type",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-encoded-category",
+      "question": "Count admissions by type of admission",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30724.02,
+      "pipeline_ms": 28662,
+      "likely_cache_hit": false,
+      "parser_ms": 28642,
+      "sql_gen_ms": 1,
+      "executor_ms": 4,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"type_of_admission\",\n\n    COUNT(\"patientid\") AS total_count\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"type_of_admission\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "total_count": "2699"
+        },
+        {
+          "type_of_admission": "0",
+          "total_count": "1866"
+        },
+        {
+          "type_of_admission": "Trauma",
+          "total_count": "435"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-emergency-filter",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-encoded-filter",
+      "question": "How many emergency admissions are there?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 35536.59,
+      "pipeline_ms": 33515,
+      "likely_cache_hit": false,
+      "parser_ms": 33498,
+      "sql_gen_ms": 1,
+      "executor_ms": 3,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"patientid\") AS total_count\n\nFROM ds_benchmark_healthcare_v3\n\nWHERE \"type_of_admission\" = 1\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "2699"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-stay-by-severity",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-encoded-category",
+      "question": "Show average stay by severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30750.52,
+      "pipeline_ms": 28698,
+      "likely_cache_hit": false,
+      "parser_ms": 28677,
+      "sql_gen_ms": 1,
+      "executor_ms": 4,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"severity_of_illness\",\n\n    AVG(\"stay\") AS avg_stay\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"severity_of_illness\"\n\nORDER BY avg_stay DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_stay": "36.54460719041278"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_stay": "32.94981879007527"
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_stay": "31.297583081571"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-count-by-hospital-type",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-encoded-category",
+      "question": "Count admissions by hospital type",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31584.32,
+      "pipeline_ms": 29526,
+      "likely_cache_hit": false,
+      "parser_ms": 29500,
+      "sql_gen_ms": 1,
+      "executor_ms": 6,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"hospital_type_code\",\n\n    COUNT(\"patientid\") AS total_count\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"hospital_type_code\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "hospital_type_code": "Hospital Type A",
+          "total_count": "1983"
+        },
+        {
+          "hospital_type_code": "Hospital Type B",
+          "total_count": "1190"
+        },
+        {
+          "hospital_type_code": "Hospital Type C",
+          "total_count": "779"
+        },
+        {
+          "hospital_type_code": "Hospital Type E",
+          "total_count": "465"
+        },
+        {
+          "hospital_type_code": "Hospital Type D",
+          "total_count": "331"
+        },
+        {
+          "hospital_type_code": "Hospital Type F",
+          "total_count": "156"
+        },
+        {
+          "hospital_type_code": "Hospital Type G",
+          "total_count": "96"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-visitors-by-severity",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-aggregation",
+      "question": "Show average visitors by severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 2058.47,
+      "pipeline_ms": 36732,
+      "likely_cache_hit": true,
+      "parser_ms": 36711,
+      "sql_gen_ms": 1,
+      "executor_ms": 4,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"severity_of_illness\",\n\n    AVG(\"visitors_with_patient\") AS avg_visitors_with_patient\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"severity_of_illness\"\n\nORDER BY avg_visitors_with_patient DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_visitors_with_patient": "3.9680426098535286"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_visitors_with_patient": "3.4126010593810983"
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_visitors_with_patient": "3.3338368580060425"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-deposit-by-region",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-aggregation",
+      "question": "Show maximum admission deposit by hospital region code",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30244.32,
+      "pipeline_ms": 28201,
+      "likely_cache_hit": false,
+      "parser_ms": 28178,
+      "sql_gen_ms": 1,
+      "executor_ms": 7,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"hospital_region_code\",\n\n    MAX(\"admission_deposit\") AS max_admission_deposit\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"hospital_region_code\"\n\nORDER BY max_admission_deposit DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "hospital_region_code": "2",
+          "max_admission_deposit": "8539"
+        },
+        {
+          "hospital_region_code": "1",
+          "max_admission_deposit": "8453"
+        },
+        {
+          "hospital_region_code": "0",
+          "max_admission_deposit": "8311"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-deposit-range",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-numeric-filter",
+      "question": "Count admissions with deposit between 5000 and 6000",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 39444.9,
+      "pipeline_ms": 37361,
+      "likely_cache_hit": false,
+      "parser_ms": 37342,
+      "sql_gen_ms": 1,
+      "executor_ms": 6,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"admission_deposit\") AS total_count\n\nFROM ds_benchmark_healthcare_v3\n\nWHERE \"admission_deposit\" >= 5000 AND \"admission_deposit\" <= 6000 AND \"admission_deposit\" BETWEEN 5000 AND 6000\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "1215"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-admission-severity",
+      "dataset_id": "benchmark_healthcare_v3",
+      "group": "healthcare-multiple-dimensions",
+      "question": "Show average admission deposit by type of admission and severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31505.73,
+      "pipeline_ms": 29435,
+      "likely_cache_hit": false,
+      "parser_ms": 29407,
+      "sql_gen_ms": 1,
+      "executor_ms": 7,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"type_of_admission\", \"severity_of_illness\",\n\n    AVG(\"admission_deposit\") AS avg_admission_deposit\n\nFROM ds_benchmark_healthcare_v3\n\n\n\nGROUP BY \"type_of_admission\", \"severity_of_illness\"\n\nORDER BY avg_admission_deposit DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": "4918.812316715543"
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": "4768.0"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": "4746.858316221766"
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": "4653.7307692307695"
+        },
+        {
+          "type_of_admission": "0",
+          "severity_of_illness": "Severity 1",
+          "avg_admission_deposit": "4614.722433460076"
+        },
+        {
+          "type_of_admission": "Trauma",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": "4581.350769230769"
+        },
+        {
+          "type_of_admission": "0",
+          "severity_of_illness": "Severity 2",
+          "avg_admission_deposit": "4515.009132420091"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": "4422.821951219512"
+        },
+        {
+          "type_of_admission": "0",
+          "severity_of_illness": "Severity 0",
+          "avg_admission_deposit": "4198.529411764706"
+        }
+      ],
+      "retried": false
+    }
+  ]
+}

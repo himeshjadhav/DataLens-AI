@@ -1,0 +1,32 @@
+{
+  "cases": [
+    {
+      "id": "hr-gender-and-attrition",
+      "group": "hr-multiple-dimensions",
+      "dataset_id": "benchmark_hr_verify3",
+      "question": "Count employees by gender and attrition",
+      "expected_rows": [
+        {
+          "gender": "Male",
+          "attrition": "No",
+          "total_count": 732
+        },
+        {
+          "gender": "Female",
+          "attrition": "No",
+          "total_count": 501
+        },
+        {
+          "gender": "Male",
+          "attrition": "Yes",
+          "total_count": 150
+        },
+        {
+          "gender": "Female",
+          "attrition": "Yes",
+          "total_count": 87
+        }
+      ]
+    }
+  ]
+}

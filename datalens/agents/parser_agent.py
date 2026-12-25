@@ -42,6 +42,7 @@ Important:
 
 
 
+import asyncio
 import json
 
 import re
@@ -174,10 +175,10 @@ class ParserAgent:
 
 
 
-            response = generate_response(
-
-                prompt
-
+            response = await asyncio.to_thread(
+                generate_response,
+                prompt,
+                512,
             )
 
 
@@ -1488,6 +1489,25 @@ Rules:
 
         # =====================================================
 
+        if (
+            question_aggregation in {"sum", "avg", "min", "max"}
+            and parsed.get("metric") in {None, "", "*"}
+        ):
+            inferred_metric = self._metric_from_question(q, schema)
+            if inferred_metric:
+                parsed["metric"] = inferred_metric
+
+        if re.search(r"\b(?:years?\s+at\s+(?:the\s+)?company|company\s+tenure)\b", q):
+            years_at_company = self._find_metric(
+                schema.get("metric_columns", []),
+                ["yearsatcompany", "years_at_company"],
+            )
+            if years_at_company:
+                parsed["metric"] = years_at_company
+
+        if question_aggregation and question_aggregation != "count" and parsed.get("intent") == "count":
+            parsed["intent"] = "aggregate"
+
         # DIMENSION DETECTION
 
         # =====================================================
@@ -1497,6 +1517,58 @@ Rules:
         for detected_dimension in self._dimensions_from_question(q, schema):
             if detected_dimension not in parsed["dimensions"]:
                 parsed["dimensions"].append(detected_dimension)
+
+        if (
+            re.search(r"\bsub[\s_-]*categor(?:y|ies)\b", q)
+            and not re.search(r"(?<![a-z0-9_-])categor(?:y|ies)\b", q)
+        ):
+            parsed["dimensions"] = [
+                dimension for dimension in parsed["dimensions"]
+                if self._canonical_column_name(dimension) != "category"
+            ]
+
+        grouping_match = re.search(
+            r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b(.+)$",
+            q,
+        )
+        if grouping_match:
+            grouping_text = re.split(
+                r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b",
+                q,
+            )[-1]
+            metric_columns = {
+                self._canonical_column_name(column)
+                for column in (schema.get("metric_columns", []) or [])
+            }
+            for key in ("revenue_column", "profit_column", "quantity_column"):
+                if schema.get(key):
+                    metric_columns.add(self._canonical_column_name(schema[key]))
+
+            non_metric_dimensions = [
+                dimension for dimension in parsed["dimensions"]
+                if self._canonical_column_name(dimension) not in metric_columns
+            ]
+            cleaned_dimensions = []
+            for dimension in parsed["dimensions"]:
+                if self._canonical_column_name(dimension) not in metric_columns:
+                    cleaned_dimensions.append(dimension)
+                    continue
+
+                readable = re.sub(r"[_-]+", " ", str(dimension).strip().lower())
+                field_pattern = r"\b" + r"[\s_-]+".join(
+                    re.escape(part) for part in readable.split() if part
+                ) + r"\b"
+                explicitly_grouped = re.search(field_pattern, grouping_text) is not None
+                used_as_aggregate = re.search(
+                    r"\b(?:total|sum|average|avg|mean|maximum|max|minimum|min)\s+" + field_pattern,
+                    grouping_text,
+                ) is not None
+                is_top_n = self._has_any(q, ["top", "best", "highest", "largest", "most"])
+                if explicitly_grouped and not used_as_aggregate and not (
+                    is_top_n and non_metric_dimensions
+                ):
+                    cleaned_dimensions.append(dimension)
+            parsed["dimensions"] = cleaned_dimensions
 
 
 
@@ -1564,7 +1636,7 @@ Rules:
 
             ]
 
-        ):
+        ) and not re.search(r"\bat\s+(?:least|most)\b", q):
 
 
 
@@ -1608,7 +1680,7 @@ Rules:
 
             ]
 
-        ):
+        ) and not re.search(r"\bat\s+(?:least|most)\b", q):
 
 
 
@@ -1827,6 +1899,27 @@ Rules:
         )
 
 
+
+        explicit_grouping = re.search(
+            r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b",
+            q,
+        ) is not None
+        is_ranked_question = self._has_any(
+            q,
+            ["top", "best", "highest", "largest", "most", "bottom", "worst", "lowest", "least"],
+        )
+        is_distribution_question = self._has_any(
+            q,
+            ["distribution", "share", "percentage", "percent", "breakdown", "pie chart", "donut chart"],
+        )
+        if (
+            not explicit_grouping
+            and not is_ranked_question
+            and not is_distribution_question
+            and parsed.get("intent") in {"aggregate", "count"}
+        ):
+            # Preserve scalar requests even if the LLM guesses dimensions.
+            parsed["dimensions"] = []
 
         # Row-retrieval wording with explicit filters should return matching
         # records instead of aggregating the filtered measure.
@@ -2765,21 +2858,73 @@ Rules:
         add(self._dimension_from_question(q, schema))
 
         grouping = re.search(
-            r"\b(?:by|across|per|for each|grouped by|broken down by)\b(.+)$",
+            r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b(.+)$",
             q,
         )
         if not grouping:
             return dimensions
 
         grouping_text = grouping.group(1)
+        explicit_dimension = self._dimension_from_question(q, schema)
+        metric_columns = {
+            self._canonical_column_name(column)
+            for column in (schema.get("metric_columns", []) or [])
+        }
+        for semantic_key in ("revenue_column", "profit_column", "quantity_column"):
+            semantic_column = schema.get(semantic_key)
+            if semantic_column:
+                metric_columns.add(self._canonical_column_name(semantic_column))
+
+        grouping_match = re.search(
+            r"\b(?:by|across|per|for each|in each|for every|grouped by|broken down by)\b",
+            q,
+        )
+        subject_text = q[:grouping_match.start()] if grouping_match else ""
+        for column in schema.get("category_columns", []) or []:
+            readable = re.sub(r"[_-]+", " ", str(column).strip().lower())
+            words = readable.split()
+            forms = [words]
+            if words:
+                plural = list(words)
+                plural[-1] = (
+                    plural[-1][:-1] + "ies"
+                    if plural[-1].endswith("y")
+                    else plural[-1] + "s"
+                )
+                forms.append(plural)
+            if any(
+                re.search(
+                    r"\b" + r"[\s_-]+".join(re.escape(part) for part in form) + r"\b",
+                    subject_text,
+                )
+                for form in forms
+                if form
+            ):
+                add(column)
+
         for column in self._all_schema_columns(schema):
             readable = re.sub(r"[_-]+", " ", str(column).strip().lower())
             if not readable:
                 continue
-            pattern = r"\b" + r"\s+".join(
+            pattern = r"\b" + r"[\s_-]+".join(
                 re.escape(part) for part in readable.split()
             ) + r"\b"
-            if re.search(pattern, grouping_text):
+            metric_used_as_aggregate = (
+                self._canonical_column_name(column) in metric_columns
+                and (
+                    explicit_dimension is not None
+                    or any(
+                        self._canonical_column_name(dimension)
+                        != self._canonical_column_name(column)
+                        for dimension in dimensions
+                    )
+                    or re.search(
+                        r"\b(?:total|sum|average|avg|mean|maximum|max|minimum|min)\s+" + pattern,
+                        grouping_text,
+                    ) is not None
+                )
+            )
+            if re.search(pattern, grouping_text) and not metric_used_as_aggregate:
                 add(column)
 
         # Include common HR semantic aliases when the physical column has an
@@ -2807,6 +2952,15 @@ Rules:
                 for term in terms
             ):
                 add(physical)
+
+        if (
+            re.search(r"\bsub[\s_-]*categor(?:y|ies)\b", q)
+            and not re.search(r"(?<![a-z0-9_-])categor(?:y|ies)\b", q)
+        ):
+            dimensions = [
+                dimension for dimension in dimensions
+                if self._canonical_column_name(dimension) != "category"
+            ]
 
         return dimensions
 
@@ -3448,28 +3602,37 @@ Rules:
         next_column = "|".join(all_column_patterns) or r"(?!)"
         next_operator = (
             r"(?:not\s+in|not|in|is\s+not\s+null|is\s+null|is\s+not|"
-            r"between|like|>=|<=|!=|<>|=|>|<|equal\s+to|equals|is|"
+            r"between|like|>=|<=|!=|<>|=|>|<|equal\s+to|equals|"
+            r"is\s+at\s+least|is\s+at\s+most|is\s+greater\s+than|is\s+less\s+than|is|"
             r"after|before|at\s+least|at\s+most|greater\s+than|less\s+than)"
         )
         next_filter = rf"\s+and\s+(?:{next_column})\s*{next_operator}(?:\b|(?=\s))"
         value_end = (
-            rf"(?={next_filter}|\s+(?:by|across|per|for each|grouped by)\b|[,;]|$)"
+            rf"(?={next_filter}|\s+(?:by|across|per|for each|in each|for every|grouped by)\b|[,;]|$)"
         )
 
         for column in schema_columns:
             column_name = str(column)
             column_pattern = _column_match_pattern(column_name)
+            column_patterns = [rf"\b{column_pattern}\b"]
+            if self._canonical_column_name(column_name).endswith("deposit"):
+                column_patterns.append(r"\bdeposit\b")
             operator_pattern = (
                 r"(?P<operator>not\s+in|not|in|is\s+not\s+null|is\s+null|"
                 r"is\s+not|between|like|>=|<=|!=|<>|=|>|<|"
-                r"equal\s+to|equals|is|after|before|at\s+least|at\s+most|"
+                r"equal\s+to|equals|is\s+at\s+least|is\s+at\s+most|"
+                r"is\s+greater\s+than|is\s+less\s+than|is|after|before|at\s+least|at\s+most|"
                 r"greater\s+than|less\s+than)"
             )
-            match = re.search(
-                rf"\b{column_pattern}\b\s*{operator_pattern}\s*",
-                q,
-                flags=re.IGNORECASE,
-            )
+            match = None
+            for pattern in column_patterns:
+                match = re.search(
+                    rf"{pattern}\s*{operator_pattern}\s*",
+                    q,
+                    flags=re.IGNORECASE,
+                )
+                if match:
+                    break
             if not match:
                 continue
 
@@ -3506,11 +3669,28 @@ Rules:
                 operator = {
                     "equal to": "=", "equals": "=", "is": "=",
                     "not": "!=",
-                    "after": ">", "greater than": ">", "at least": ">=",
-                    "before": "<", "less than": "<", "at most": "<=",
+                    "after": ">", "greater than": ">", "is greater than": ">",
+                    "at least": ">=", "is at least": ">=",
+                    "before": "<", "less than": "<", "is less than": "<",
+                    "at most": "<=", "is at most": "<=",
                 }.get(operator_text, operator_text.upper() if operator_text in {"like", "between"} else operator_text)
 
             filters.append({"column": column, "operator": operator, "value": value})
+
+        overtime_column = next((
+            column for column in schema_columns
+            if self._canonical_column_name(column) == "overtime"
+        ), None)
+        if overtime_column and re.search(
+            r"\b(?:work|works|working|on)\s+over[\s_-]*time\b|\bovertime\s+(?:employees|staff|workers)\b",
+            q,
+        ):
+            value = (
+                "No"
+                if re.search(r"\b(?:no|without|not)\s+(?:work\s+)?overtime\b", q)
+                else "Yes"
+            )
+            filters.append({"column": overtime_column, "operator": "=", "value": value})
 
 
         return filters

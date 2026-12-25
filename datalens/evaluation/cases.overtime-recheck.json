@@ -1,0 +1,20 @@
+{
+  "cases": [
+    {
+      "id": "hr-overtime-count",
+      "group": "hr-categorical-count",
+      "dataset_id": "benchmark_hr_verify9",
+      "question": "Count employees by overtime status",
+      "expected_rows": [
+        {
+          "overtime": "No",
+          "total_count": 1054
+        },
+        {
+          "overtime": "Yes",
+          "total_count": 416
+        }
+      ]
+    }
+  ]
+}

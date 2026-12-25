@@ -1,0 +1,73 @@
+{
+  "cases": [
+    {
+      "id": "hr-employee-count-by-department-deterministic-sql",
+      "group": "hr-grouping-and-count",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show the number of employees in each department",
+      "expect_chart": true,
+      "expected_rows": [
+        {"department": "Human Resources", "total_count": 63},
+        {"department": "Research & Development", "total_count": 961},
+        {"department": "Sales", "total_count": 446}
+      ]
+    },
+    {
+      "id": "hr-monthly-income-range-count",
+      "group": "hr-numeric-filter",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "How many employees have monthly income between 3000 and 8000?",
+      "expected_rows": [
+        {"total_count": 694}
+      ],
+      "expected_sql_contains": ["3000", "8000"]
+    },
+    {
+      "id": "hr-attrition-profile-by-department",
+      "group": "hr-attrition-analysis",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "question": "Show attrition by department",
+      "expected_rows": [
+        {"department": "Human Resources", "total_employees": 63, "employees_left": 12},
+        {"department": "Research & Development", "total_employees": 961, "employees_left": 133},
+        {"department": "Sales", "total_employees": 446, "employees_left": 92}
+      ]
+    },
+    {
+      "id": "retail-sales-by-region",
+      "group": "retail-aggregation",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show total sales by region",
+      "expect_chart": true,
+      "numeric_tolerance": 0.00001,
+      "expected_rows": [
+        {"region": "West", "sum_sales": 725457.8245},
+        {"region": "East", "sum_sales": 678781.24},
+        {"region": "Central", "sum_sales": 501239.8908},
+        {"region": "South", "sum_sales": 391721.905}
+      ]
+    },
+    {
+      "id": "retail-monthly-sales-trend",
+      "group": "retail-trend",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "question": "Show monthly sales trend",
+      "expect_chart": true,
+      "expected_row_count": 10,
+      "numeric_tolerance": 0.00001,
+      "expected_sql_contains": ["DATE_TRUNC('month'", "GROUP BY"],
+      "expected_rows": [
+        {"sum_sales": 14236.895},
+        {"sum_sales": 4519.892},
+        {"sum_sales": 55691.009},
+        {"sum_sales": 28295.345},
+        {"sum_sales": 23648.287},
+        {"sum_sales": 34595.1276},
+        {"sum_sales": 33946.393},
+        {"sum_sales": 27909.4685},
+        {"sum_sales": 81777.3508},
+        {"sum_sales": 31453.393}
+      ]
+    }
+  ]
+}

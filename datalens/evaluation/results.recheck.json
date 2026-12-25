@@ -1,0 +1,722 @@
+{
+  "base_url": "http://localhost:8000",
+  "total_cases": 13,
+  "metrics": {
+    "sql_execution_success_rate_pct": 100.0,
+    "verified_result_accuracy_pct": 53.85,
+    "verified_cases": 13,
+    "chart_success_rate_pct": null,
+    "chart_cases": 0,
+    "average_response_time_ms": 34950.14,
+    "p95_response_time_ms": 51096.5,
+    "average_pipeline_time_ms": 32896.54,
+    "average_parser_time_ms": 32855.54,
+    "average_sql_generation_time_ms": 0.85,
+    "average_executor_time_ms": 12,
+    "likely_cached_responses": 0,
+    "uncached_stage_timing_samples": 13,
+    "dataset_coverage_pct": 33.33,
+    "datasets_tested": 3,
+    "recovery_rate_pct": null,
+    "recovery_attempts": 0
+  },
+  "by_group": {
+    "healthcare-aggregation": {
+      "cases": 3,
+      "pass_rate_pct": 0.0
+    },
+    "healthcare-encoded-category": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "healthcare-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "healthcare-numeric-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-combined-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "hr-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-aggregation": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-category-filter": {
+      "cases": 1,
+      "pass_rate_pct": 0.0
+    },
+    "retail-multiple-dimensions": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-numeric-filter": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    },
+    "retail-top-n": {
+      "cases": 1,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "cases": [
+    {
+      "id": "hr-gender-and-attrition",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "group": "hr-multiple-dimensions",
+      "question": "Count employees by gender and attrition",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 51096.5,
+      "pipeline_ms": 49012,
+      "likely_cache_hit": false,
+      "parser_ms": 48943,
+      "sql_gen_ms": 1,
+      "executor_ms": 34,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"attrition\", \"gender\",\n\n    COUNT(*) AS total_count\n\nFROM ds_IBM_HR_Analytics_Employee_Attrition_and_Performance_Revised\n\n\n\nGROUP BY \"attrition\", \"gender\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "attrition": "No",
+          "gender": "Male",
+          "total_count": "732"
+        },
+        {
+          "attrition": "No",
+          "gender": "Female",
+          "total_count": "501"
+        },
+        {
+          "attrition": "Yes",
+          "gender": "Male",
+          "total_count": "150"
+        },
+        {
+          "attrition": "Yes",
+          "gender": "Female",
+          "total_count": "87"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "hr-sales-overtime",
+      "dataset_id": "IBM-HR-Analytics-Employee-Attrition-and-Performance-Revised",
+      "group": "hr-combined-filter",
+      "question": "How many Sales employees work overtime?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 41662.98,
+      "pipeline_ms": 39607,
+      "likely_cache_hit": false,
+      "parser_ms": 39576,
+      "sql_gen_ms": 2,
+      "executor_ms": 17,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(*) AS total_count\n\nFROM ds_IBM_HR_Analytics_Employee_Attrition_and_Performance_Revised\n\nWHERE \"department\" = 'Sales' AND \"overtime\" = 'Yes'\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "128"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-discount-by-ship-mode",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-aggregation",
+      "question": "Show average discount by ship mode",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 37384.65,
+      "pipeline_ms": 35338,
+      "likely_cache_hit": false,
+      "parser_ms": 35278,
+      "sql_gen_ms": 0,
+      "executor_ms": 14,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"ship_mode\",\n\n    AVG(\"discount\") AS avg_discount\n\nFROM ds_Sample___Superstore_UTF8\n\n\n\nGROUP BY \"ship_mode\"\n\nORDER BY avg_discount DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "ship_mode": "First Class",
+          "avg_discount": "0.16460988296488774"
+        },
+        {
+          "ship_mode": "Standard Class",
+          "avg_discount": "0.16002345844504628"
+        },
+        {
+          "ship_mode": "Same Day",
+          "avg_discount": "0.15239410681399693"
+        },
+        {
+          "ship_mode": "Second Class",
+          "avg_discount": "0.13889460154241506"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-category-subcategory",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-multiple-dimensions",
+      "question": "Show sales by category and sub-category",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31034.61,
+      "pipeline_ms": 29008,
+      "likely_cache_hit": false,
+      "parser_ms": 28946,
+      "sql_gen_ms": 0,
+      "executor_ms": 14,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"category\", \"sub_category\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_Sample___Superstore_UTF8\n\n\n\nGROUP BY \"category\", \"sub_category\"\n\nORDER BY sum_sales DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "category": "Technology",
+          "sub_category": "Phones",
+          "sum_sales": "330007.0540000001"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Chairs",
+          "sum_sales": "328449.10300000076"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Storage",
+          "sum_sales": "223843.60800000012"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Tables",
+          "sum_sales": "206965.5320000001"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Binders",
+          "sum_sales": "203412.7330000001"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Machines",
+          "sum_sales": "189238.63099999996"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Accessories",
+          "sum_sales": "167380.3180000001"
+        },
+        {
+          "category": "Technology",
+          "sub_category": "Copiers",
+          "sum_sales": "149528.02999999994"
+        },
+        {
+          "category": "Furniture",
+          "sub_category": "Bookcases",
+          "sum_sales": "114879.99629999997"
+        },
+        {
+          "category": "Office Supplies",
+          "sub_category": "Appliances",
+          "sum_sales": "107532.161"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-top-subcategories",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-top-n",
+      "question": "Top 5 sub-categories by total sales",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 28733.42,
+      "pipeline_ms": 26705,
+      "likely_cache_hit": false,
+      "parser_ms": 26633,
+      "sql_gen_ms": 0,
+      "executor_ms": 16,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    \"sub_category\", \"category\",\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_Sample___Superstore_UTF8\n\n\n\nGROUP BY \"sub_category\", \"category\"\n\nORDER BY sum_sales DESC\n\nLIMIT 5",
+      "actual_rows": [
+        {
+          "sub_category": "Phones",
+          "category": "Technology",
+          "sum_sales": "330007.0540000001"
+        },
+        {
+          "sub_category": "Chairs",
+          "category": "Furniture",
+          "sum_sales": "328449.10300000076"
+        },
+        {
+          "sub_category": "Storage",
+          "category": "Office Supplies",
+          "sum_sales": "223843.60800000012"
+        },
+        {
+          "sub_category": "Tables",
+          "category": "Furniture",
+          "sum_sales": "206965.5320000001"
+        },
+        {
+          "sub_category": "Binders",
+          "category": "Office Supplies",
+          "sum_sales": "203412.7330000001"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-furniture-sales",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-category-filter",
+      "question": "What are total sales for Furniture?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30163.51,
+      "pipeline_ms": 28126,
+      "likely_cache_hit": false,
+      "parser_ms": 28074,
+      "sql_gen_ms": 0,
+      "executor_ms": 11,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    SUM(\"sales\") AS sum_sales\n\nFROM ds_Sample___Superstore_UTF8\nLIMIT 100",
+      "actual_rows": [
+        {
+          "sum_sales": "2297200.860299955"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "retail-quantity-at-least-five",
+      "dataset_id": "Sample_-_Superstore_UTF8",
+      "group": "retail-numeric-filter",
+      "question": "Count records where quantity is at least 5",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 34021.04,
+      "pipeline_ms": 31938,
+      "likely_cache_hit": false,
+      "parser_ms": 31904,
+      "sql_gen_ms": 2,
+      "executor_ms": 13,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(*) AS total_count\n\nFROM ds_Sample___Superstore_UTF8\n\nWHERE \"quantity\" >= 5\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "3093"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-average-deposit",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "group": "healthcare-aggregation",
+      "question": "What is the average admission deposit?",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 37842.02,
+      "pipeline_ms": 35763,
+      "likely_cache_hit": false,
+      "parser_ms": 35746,
+      "sql_gen_ms": 1,
+      "executor_ms": 3,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"admission_deposit\") AS total_count\n\nFROM ds_HospitalSynthetic1_cleaned\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "5000"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-stay-by-severity",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "group": "healthcare-encoded-category",
+      "question": "Show average stay by severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31786.37,
+      "pipeline_ms": 29731,
+      "likely_cache_hit": false,
+      "parser_ms": 29703,
+      "sql_gen_ms": 1,
+      "executor_ms": 7,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"severity_of_illness\", \"stay\",\n\n    COUNT(\"stay\") AS total_count\n\nFROM ds_HospitalSynthetic1_cleaned\n\n\n\nGROUP BY \"severity_of_illness\", \"stay\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "severity_of_illness": "Severity 2",
+          "stay": "20",
+          "total_count": "873"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "stay": "21",
+          "total_count": "825"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "stay": "51",
+          "total_count": "621"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "stay": "31",
+          "total_count": "614"
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "stay": "20",
+          "total_count": "247"
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "stay": "0",
+          "total_count": "186"
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "stay": "31",
+          "total_count": "172"
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "stay": "20",
+          "total_count": "150"
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "stay": "21",
+          "total_count": "150"
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "stay": "51",
+          "total_count": "142"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-visitors-by-severity",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "group": "healthcare-aggregation",
+      "question": "Show average visitors by severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 30979.59,
+      "pipeline_ms": 28944,
+      "likely_cache_hit": false,
+      "parser_ms": 28921,
+      "sql_gen_ms": 1,
+      "executor_ms": 5,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"severity_of_illness\",\n\n    COUNT(\"visitors_with_patient\") AS total_count\n\nFROM ds_HospitalSynthetic1_cleaned\n\n\n\nGROUP BY \"severity_of_illness\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "severity_of_illness": "Severity 2",
+          "total_count": "3587"
+        },
+        {
+          "severity_of_illness": "Severity 0",
+          "total_count": "751"
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "total_count": "662"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-deposit-by-region",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "group": "healthcare-aggregation",
+      "question": "Show maximum admission deposit by hospital region code",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 31496.03,
+      "pipeline_ms": 29425,
+      "likely_cache_hit": false,
+      "parser_ms": 29399,
+      "sql_gen_ms": 1,
+      "executor_ms": 6,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"hospital_region_code\", \"admission_deposit\",\n\n    COUNT(\"admission_deposit\") AS total_count\n\nFROM ds_HospitalSynthetic1_cleaned\n\n\n\nGROUP BY \"hospital_region_code\", \"admission_deposit\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "hospital_region_code": "1",
+          "admission_deposit": "5045",
+          "total_count": "6"
+        },
+        {
+          "hospital_region_code": "0",
+          "admission_deposit": "4917",
+          "total_count": "6"
+        },
+        {
+          "hospital_region_code": "0",
+          "admission_deposit": "3923",
+          "total_count": "5"
+        },
+        {
+          "hospital_region_code": "1",
+          "admission_deposit": "4932",
+          "total_count": "5"
+        },
+        {
+          "hospital_region_code": "1",
+          "admission_deposit": "4209",
+          "total_count": "5"
+        },
+        {
+          "hospital_region_code": "0",
+          "admission_deposit": "4137",
+          "total_count": "5"
+        },
+        {
+          "hospital_region_code": "1",
+          "admission_deposit": "4120",
+          "total_count": "4"
+        },
+        {
+          "hospital_region_code": "0",
+          "admission_deposit": "4733",
+          "total_count": "4"
+        },
+        {
+          "hospital_region_code": "0",
+          "admission_deposit": "3953",
+          "total_count": "4"
+        },
+        {
+          "hospital_region_code": "0",
+          "admission_deposit": "4778",
+          "total_count": "4"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-deposit-range",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "group": "healthcare-numeric-filter",
+      "question": "Count admissions with deposit between 5000 and 6000",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": true,
+      "checks": {
+        "expected_rows": true,
+        "sql": true
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 36027.07,
+      "pipeline_ms": 33986,
+      "likely_cache_hit": false,
+      "parser_ms": 33964,
+      "sql_gen_ms": 1,
+      "executor_ms": 7,
+      "passed": true,
+      "error": null,
+      "sql": "SELECT\n\n    COUNT(\"patientid\") AS total_count\n\nFROM ds_HospitalSynthetic1_cleaned\n\nWHERE \"admission_deposit\" BETWEEN 5000 AND 6000 AND \"admission_deposit\" BETWEEN 5000 AND 6000\nLIMIT 100",
+      "actual_rows": [
+        {
+          "total_count": "1215"
+        }
+      ],
+      "retried": false
+    },
+    {
+      "id": "healthcare-admission-severity",
+      "dataset_id": "HospitalSynthetic1_cleaned",
+      "group": "healthcare-multiple-dimensions",
+      "question": "Show average admission deposit by type of admission and severity of illness",
+      "http_status": 200,
+      "execution_ok": true,
+      "result_scored": true,
+      "result_correct": false,
+      "checks": {
+        "expected_rows": false
+      },
+      "chart_requested": false,
+      "chart_ok": null,
+      "latency_ms": 32124.05,
+      "pipeline_ms": 30072,
+      "likely_cache_hit": false,
+      "parser_ms": 30035,
+      "sql_gen_ms": 1,
+      "executor_ms": 9,
+      "passed": false,
+      "error": null,
+      "sql": "SELECT\n\n    \"type_of_admission\", \"severity_of_illness\", \"admission_deposit\",\n\n    COUNT(\"admission_deposit\") AS total_count\n\nFROM ds_HospitalSynthetic1_cleaned\n\n\n\nGROUP BY \"type_of_admission\", \"severity_of_illness\", \"admission_deposit\"\n\nORDER BY total_count DESC\n\nLIMIT 10",
+      "actual_rows": [
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "4871",
+          "total_count": "6"
+        },
+        {
+          "type_of_admission": "0",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "5028",
+          "total_count": "5"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "5022",
+          "total_count": "5"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "5077",
+          "total_count": "5"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "4907",
+          "total_count": "5"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "5074",
+          "total_count": "5"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "5117",
+          "total_count": "4"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "4488",
+          "total_count": "4"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "5045",
+          "total_count": "4"
+        },
+        {
+          "type_of_admission": "Emergency",
+          "severity_of_illness": "Severity 2",
+          "admission_deposit": "4592",
+          "total_count": "4"
+        }
+      ],
+      "retried": false
+    }
+  ]
+}

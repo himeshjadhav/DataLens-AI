@@ -1,0 +1,22 @@
+{
+  "cases": [
+    {
+      "id": "sales-total-by-region",
+      "group": "retail-aggregation",
+      "dataset_id": "REPLACE_WITH_UPLOADED_DATASET_ID",
+      "question": "Show total sales by region",
+      "expect_chart": true,
+      "expected_rows": [
+        {"region": "REPLACE_WITH_VERIFIED_REGION", "total_sales": 0}
+      ],
+      "numeric_tolerance": 0.001
+    },
+    {
+      "id": "employee-income-filter",
+      "group": "hr-filter",
+      "dataset_id": "REPLACE_WITH_UPLOADED_DATASET_ID",
+      "question": "Find employees with monthly income between 3000 and 8000",
+      "expected_sql_contains": [">=", "<="]
+    }
+  ]
+}

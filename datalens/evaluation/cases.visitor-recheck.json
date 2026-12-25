@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "id": "healthcare-visitors-by-severity",
+      "group": "healthcare-aggregation",
+      "dataset_id": "benchmark_healthcare_v3",
+      "question": "Show average visitors by severity of illness",
+      "expected_rows": [
+        {
+          "severity_of_illness": "Severity 0",
+          "avg_visitors_with_patient": 3.9680426098535286
+        },
+        {
+          "severity_of_illness": "Severity 2",
+          "avg_visitors_with_patient": 3.4126010593810983
+        },
+        {
+          "severity_of_illness": "Severity 1",
+          "avg_visitors_with_patient": 3.3338368580060425
+        }
+      ]
+    }
+  ]
+}

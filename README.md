@@ -15,16 +15,15 @@ DataLens AI is a local, multi-agent analytics copilot that turns natural-languag
 
 The coordinator selects the agents needed for each question. The parser interprets the request using the dataset schema, the SQL agent builds a query, and DuckDB executes it. Analytical agents use the resulting data to produce dashboard outputs.
 
-```text
-React dashboard → FastAPI → Coordinator
-                             ↓
-                  Schema and intent parsing
-                             ↓
-                    SQL generation and validation
-                             ↓
-                       DuckDB execution
-                             ↓
-                 Charts, KPIs, insights, reports
+```mermaid
+flowchart TD
+    UI[React dashboard] --> API[FastAPI]
+    API --> C[Coordinator]
+    C --> S[Schema and intent parsing]
+    S --> Q[SQL generation and validation]
+    Q --> D[DuckDB execution]
+    D --> A[Charts, KPIs, insights and reports]
+    A --> UI
 ```
 
 ## Benchmark results
@@ -168,6 +167,14 @@ These files are excluded from Git. Use the same source versions for comparable r
 ## Configuration
 
 The frontend defaults to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` in `datalens/frontend/.env` to change it. Set `DATALENS_CORS_ORIGINS` on the backend to a comma-separated list of frontend origins when using a different address.
+
+## Privacy and local files
+
+Keep credentials in `.env` files and uploaded datasets on your local machine. The Git ignore rules exclude environment files, uploads, and newly generated reports. Review files before sharing them, including any reports already tracked in Git.
+
+## Dashboard screenshots
+
+The dashboard supports dataset selection, natural-language queries, charts, SQL inspection, and result exports. Screenshots can be added here after capturing the dashboard with a sample dataset.
 
 ## License
 

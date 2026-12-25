@@ -1,6 +1,10 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
 .env
 node_modules/
 datalens/data/uploads/
+datalens/reports/
+datalens/frontend/dist/
+*.log

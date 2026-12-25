@@ -171,4 +171,4 @@ The frontend defaults to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` in `da
 
 ## License
 
-The project is available under the [MIT License](LICENSE). Dataset licenses are separate.
+Copyright © 2026 Himesh Jadhav. All rights reserved. Use, copying, modification, or distribution requires prior written permission, subject to applicable law and GitHub's Terms of Service. See [LICENSE](LICENSE). Dataset licenses are separate.
